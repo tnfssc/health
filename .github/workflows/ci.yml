@@ -37,6 +37,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: mise run check:spec
 
+  hosted:
+    name: Hosted server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@fc42bcc7ddbf51124c30f95a877a0c5168a3bfde # v5.2.1
+        with:
+          version: ${{ env.MISE_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - run: mise run check:hosted
+
   typescript:
     name: TypeScript (Node ${{ matrix.node }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}

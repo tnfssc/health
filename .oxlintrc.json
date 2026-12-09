@@ -13,7 +13,7 @@
   "ignorePatterns": ["**/dist/**", "packages/python/**"],
   "overrides": [
     {
-      "files": ["scripts/**", "tests/**"],
+      "files": ["scripts/**", "tests/**", "apps/hosted/src/**/*.test.ts"],
       "rules": {
         "typescript/no-unsafe-type-assertion": "off"
       }

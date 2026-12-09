@@ -1,5 +1,6 @@
 packages:
   - packages/typescript
+  - apps/hosted
 minimumReleaseAge: 1440
 minimumReleaseAgeStrict: true
 saveExact: true

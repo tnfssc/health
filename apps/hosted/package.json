@@ -1,0 +1,30 @@
+{
+  "name": "mcp-google-health-hosted",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --conditions=mcp-google-health-source --env-file-if-exists=.env src/dev.ts",
+    "test": "vitest run",
+    "check": "oxlint && tsc --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.3.1",
+    "hono": "4.13.24",
+    "mcp-google-health": "workspace:*",
+    "postgres": "4.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.2",
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/client": "2.3.1",
+    "@types/node": "24.19.2",
+    "oxlint": "1.89.0",
+    "oxlint-tsgolint": "7.0.2004",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5"
+  },
+  "engines": {
+    "node": "24.x"
+  }
+}

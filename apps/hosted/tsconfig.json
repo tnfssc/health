@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "customConditions": ["mcp-google-health-source"]
+  },
+  "include": ["src", "vitest.config.ts"]
+}

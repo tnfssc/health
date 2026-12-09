@@ -39,6 +39,12 @@ run = [
   "uv run --locked pytest",
 ]
 
+[tasks."check:hosted"]
+description = "Lint, typecheck, and test the hosted multi-user server"
+depends = ["sync-spec"]
+dir = "apps/hosted"
+run = "pnpm check"
+
 [tasks.build]
 description = "Build the npm tarball and the Python wheel and sdist"
 depends = ["sync-spec"]
@@ -54,4 +60,4 @@ run = "pnpm exec vitest run --project e2e"
 
 [tasks.check]
 description = "Every check CI runs"
-depends = ["check:spec", "check:ts", "check:py", "test:e2e"]
+depends = ["check:spec", "check:ts", "check:py", "check:hosted", "test:e2e"]

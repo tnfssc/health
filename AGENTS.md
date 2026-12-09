@@ -11,6 +11,7 @@ language-neutral contract in `spec/`. Read [spec/README.md](spec/README.md) befo
 | `spec/`                | Tool contract, data type catalog, scopes, discovery snapshot, conformance cases, and their JSON Schemas. The single source of truth. |
 | `packages/typescript/` | npm package `mcp-google-health`.                                                                                                     |
 | `packages/python/`     | PyPI package `mcp-google-health`.                                                                                                    |
+| `apps/hosted/`         | Multi-user remote MCP server for Vercel, built on the npm package. Not published.                                                    |
 | `tests/spec/`          | Validates the spec files and their cross-references.                                                                                 |
 | `tests/e2e/`           | Runs both built packages over stdio against a fake Google API and checks parity.                                                     |
 | `scripts/`             | Spec sync, discovery refresh, version check, and package smoke tests.                                                                |
@@ -32,7 +33,8 @@ mise pins Node, pnpm, Python, and uv. Run commands in a mise-activated shell or 
 
 - `mise run check`: everything CI runs (spec, TypeScript, Python, build, end-to-end parity). Run it
   before each commit.
-- `mise run check:spec`, `mise run check:ts`, `mise run check:py`, `mise run test:e2e`: one part.
+- `mise run check:spec`, `mise run check:ts`, `mise run check:py`, `mise run check:hosted`,
+  `mise run test:e2e`: one part.
 - `pnpm format` and `uv run --project packages/python ruff format`: apply formatting.
 - `pnpm update-discovery`: refresh `spec/discovery.json`. The spec tests then name any new data
   type or scope to add.
