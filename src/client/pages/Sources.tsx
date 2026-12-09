@@ -39,7 +39,7 @@ function BatteryMeter({ level }: { level: number }) {
           <span
             key={i}
             className="h-3 w-[4px] rounded-[1px]"
-            style={{ background: i < lit ? (level <= 20 ? "var(--color-warn)" : "var(--color-paper)") : "rgb(236 232 223 / 0.1)" }}
+            style={{ background: i < lit ? (level <= 20 ? "var(--color-warn)" : "var(--color-good)") : "var(--color-line)" }}
           />
         ))}
       </span>
@@ -160,12 +160,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
   return (
     <div className="space-y-14">
       <PageHeader
-        eyebrow="Data sources"
-        title={
-          <>
-            Wearables <span className="italic text-muted">&amp; sync</span>
-          </>
-        }
+        title="Wearables & sync"
         lede="Health only ever reads. Tokens are encrypted at rest, and Google Health auto-syncs every 30 minutes."
       />
 
@@ -218,7 +213,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
               ) : (
                 <a
                   href="/sources/google-health/connect"
-                  className="inline-flex h-10 items-center gap-2 rounded-full bg-signal px-5 text-[13px] font-medium text-signal-ink transition-transform hover:bg-[#e2f78f] active:scale-[0.97]"
+                  className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-rail px-4.5 text-[13px] font-semibold text-rail-ink transition-colors hover:bg-rail-2 active:scale-[0.98]"
                 >
                   Connect Google Health <ArrowUpRight className="h-4 w-4" />
                 </a>
@@ -231,7 +226,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
               {syncing !== null ? (
                 <span className="text-muted">pulling {syncing} days from Google Health… this can take a minute</span>
               ) : syncMsg ? (
-                <span className={syncMsg.ok ? "text-good" : "text-[#f0b3a8]"}>
+                <span className={syncMsg.ok ? "text-good" : "text-bad"}>
                   {syncMsg.ok ? "✓ " : "✕ "}
                   {syncMsg.text}
                 </span>
@@ -283,8 +278,8 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
           </div>
 
           {appleToken && (
-            <div className="rise-in mt-5 space-y-3 rounded-xl border border-[rgb(215_243_107/0.3)] bg-[rgb(215_243_107/0.05)] p-4">
-              <div className="eyebrow !text-signal">Shown once · copy it now</div>
+            <div className="rise-in mt-5 space-y-3 rounded-xl border border-good/30 bg-good/8 p-4">
+              <div className="text-[12px] font-semibold text-good">Shown once — copy it now</div>
               <div className="flex items-center justify-between gap-3">
                 <code className="min-w-0 break-all font-mono text-[12px] text-paper">
                   <span className="text-faint">POST </span>

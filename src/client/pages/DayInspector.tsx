@@ -133,8 +133,7 @@ export function DayInspector({
       {/* Masthead */}
       <header className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div className="min-w-0">
-          <div className="eyebrow">What happened · Day inspector</div>
-          <h1 className="mt-3 flex items-baseline gap-3 font-serif text-[40px] leading-[0.95] tracking-[-0.01em] text-paper sm:text-[52px]">
+          <h1 className="flex items-baseline gap-3 text-[30px] font-bold leading-[1.1] tracking-[-0.028em] text-paper sm:text-[36px]">
             <span style={{ viewTransitionName: "hero-date" }}>
               {fmtWeekday(shownDate, "long")}, <span className="italic text-muted">{fmtDayMonth(shownDate)}</span>
             </span>
@@ -147,7 +146,7 @@ export function DayInspector({
             onClick={() => step(-1)}
             aria-label="Previous day"
             title="Previous day (←)"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/[0.05] hover:text-paper active:scale-90"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink-2 hover:text-paper active:scale-95"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -157,14 +156,14 @@ export function DayInspector({
               type="date"
               value={shownDate}
               onChange={(e) => e.target.value && onSelectDate(e.target.value)}
-              className="h-9 rounded-full bg-transparent px-3 font-mono text-[12px] tabular text-paper outline-none hover:bg-white/[0.03] focus-visible:bg-white/[0.05]"
+              className="h-9 rounded-lg bg-transparent px-3 font-mono text-[12px] tabular text-paper outline-none hover:bg-ink-2 focus-visible:bg-ink-2"
             />
           </label>
           <button
             onClick={() => step(1)}
             aria-label="Next day"
             title="Next day (→)"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-white/[0.05] hover:text-paper active:scale-90"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-ink-2 hover:text-paper active:scale-95"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -184,7 +183,7 @@ export function DayInspector({
                 aria-pressed={active}
                 className={cx(
                   "relative flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border transition-colors duration-150 active:scale-95",
-                  active ? "border-line-strong bg-ink-2 text-paper" : "border-transparent text-faint hover:bg-white/[0.025] hover:text-paper",
+                  active ? "border-rail bg-rail text-rail-ink" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
                 )}
               >
                 <span className="font-mono text-[9.5px] uppercase tracking-[0.08em]">{fmtWeekday(d).slice(0, 2)}</span>

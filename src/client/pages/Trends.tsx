@@ -111,12 +111,8 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
   return (
     <div className="space-y-10">
       <PageHeader
-        eyebrow="Trends & correlations"
-        title={
-          <>
-            The long view<span className="italic text-muted">, {shownRange} days</span>
-          </>
-        }
+        title="Trends"
+        sub={`${shownRange}-day biometric trends & metric overlays`}
         aside={
           <Segmented
             ariaLabel="Range"
@@ -246,7 +242,7 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
           {overlay && (
             <div className="rise-in mt-2 border-t border-line pt-3">
               <div className="mb-1 flex items-center justify-between">
-                <span className="eyebrow flex items-center gap-2">
+                <span className="label-sm flex items-center gap-2">
                   <span className="h-1.5 w-1.5 rounded-full" style={{ background: overlay.color }} />
                   {overlay.label} {overlay.unit && <span className="normal-case tracking-normal">· {overlay.unit}</span>}
                 </span>

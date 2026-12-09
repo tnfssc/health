@@ -103,7 +103,7 @@ export function TrendChart({
         width={width}
         height={height}
         viewBox={`0 0 ${width} ${height}`}
-        className="block touch-pan-y"
+        className="block h-auto w-full max-w-full touch-pan-y"
         role="img"
         aria-label={`${label} daily trend`}
         onPointerMove={(e) => n && onHover(pickIndex(e.clientX, e.currentTarget))}
@@ -126,7 +126,7 @@ export function TrendChart({
 
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={GL} x2={GL + plotW} y1={y(t)} y2={y(t)} stroke="rgb(236 232 223 / 0.055)" />
+            <line x1={GL} x2={GL + plotW} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />
             <text x={GL - 8} y={y(t)} textAnchor="end" dominantBaseline="central" fontSize={10} className="font-mono" fill="var(--color-faint)">
               {compact(t)}
             </text>

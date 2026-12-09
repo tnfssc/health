@@ -4,33 +4,33 @@ import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
 
 export const cx = clsx;
 
-/* ───────────── Page masthead ───────────── */
+/* ───────────── Page masthead (no eyebrows — headings carry their own weight) ───────────── */
 
 export function PageHeader(props: {
-  eyebrow: ReactNode;
   title: ReactNode;
+  sub?: ReactNode;
   lede?: ReactNode;
   aside?: ReactNode;
   titleStyle?: CSSProperties;
 }) {
   return (
-    <header className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+    <header className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
       <div className="min-w-0">
-        <div className="eyebrow">{props.eyebrow}</div>
         <h1
-          className="mt-3 font-serif text-[40px] leading-[0.95] tracking-[-0.01em] text-paper sm:text-[52px]"
+          className="text-[30px] font-bold leading-[1.1] tracking-[-0.028em] text-paper sm:text-[36px]"
           style={props.titleStyle}
         >
           {props.title}
         </h1>
-        {props.lede && <p className="mt-3 max-w-xl text-[14px] leading-relaxed text-muted">{props.lede}</p>}
+        {props.sub && <div className="mt-1.5 text-[13.5px] text-muted">{props.sub}</div>}
+        {props.lede && <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">{props.lede}</p>}
       </div>
       {props.aside && <div className="shrink-0">{props.aside}</div>}
     </header>
   );
 }
 
-/* ───────────── Section with hairline rule ───────────── */
+/* ───────────── Section with clean heading rhythm ───────────── */
 
 export function Section(props: {
   title: ReactNode;
@@ -40,11 +40,11 @@ export function Section(props: {
   className?: string;
 }) {
   return (
-    <section className={cx("hairline-t pt-5", props.className)}>
-      <div className="mb-5 flex items-baseline justify-between gap-4">
+    <section className={cx("min-w-0", props.className)}>
+      <div className="mb-3.5 flex items-baseline justify-between gap-4">
         <div className="flex min-w-0 items-baseline gap-3">
-          <h2 className="text-[13px] font-medium tracking-[-0.005em] text-paper">{props.title}</h2>
-          {props.meta && <span className="eyebrow truncate">{props.meta}</span>}
+          <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-paper">{props.title}</h2>
+          {props.meta && <span className="truncate font-mono text-[12px] text-faint">{props.meta}</span>}
         </div>
         {props.action}
       </div>
@@ -78,13 +78,13 @@ export function Button({
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       className={cx(
-        "group/btn relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium",
-        "transition-[background-color,border-color,color,transform,opacity] duration-150 active:scale-[0.97] disabled:opacity-55 disabled:active:scale-100",
-        size === "sm" ? "h-8 px-3.5 text-[12px]" : "h-10 px-4.5 text-[13px]",
-        variant === "primary" && "bg-signal text-signal-ink hover:bg-[#e2f78f]",
-        variant === "ghost" && "border border-line-strong text-paper hover:border-[rgb(236_232_223/0.28)] hover:bg-white/[0.03]",
-        variant === "quiet" && "text-muted hover:bg-white/[0.04] hover:text-paper",
-        variant === "danger" && "border border-[rgb(224_99_79/0.35)] text-[#f0a597] hover:bg-[rgb(224_99_79/0.1)]",
+        "group/btn relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium",
+        "transition-[background-color,border-color,color,transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100",
+        size === "sm" ? "h-8 px-3 text-[12.5px]" : "h-9.5 px-4 text-[13px]",
+        variant === "primary" && "bg-rail text-rail-ink hover:bg-rail-2",
+        variant === "ghost" && "border border-line-strong bg-ink-1 text-paper hover:bg-ink-2",
+        variant === "quiet" && "text-muted hover:bg-ink-2 hover:text-paper",
+        variant === "danger" && "border border-bad/30 bg-ink-1 text-bad hover:bg-bad/8",
         className,
       )}
     >
@@ -111,8 +111,8 @@ export function CopyButton({
       onClick={onCopy}
       aria-label={copied ? "Copied" : label}
       className={cx(
-        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] uppercase tracking-[0.08em] transition-colors",
-        copied ? "text-signal" : "text-muted hover:bg-white/[0.05] hover:text-paper",
+        "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-ink-1 px-2.5 text-[12px] font-medium transition-colors",
+        copied ? "border-good/40 text-good" : "text-muted hover:border-line-strong hover:text-paper",
         className,
       )}
     >
@@ -137,7 +137,7 @@ export function Segmented<T extends string | number>(props: {
     <div
       role="tablist"
       aria-label={props.ariaLabel}
-      className={cx("no-scrollbar inline-flex max-w-full overflow-x-auto rounded-full border border-line p-[3px]", props.className)}
+      className={cx("no-scrollbar inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-ink-2 p-[3px]", props.className)}
     >
       {props.options.map((o) => {
         const active = o.value === props.value;
@@ -148,8 +148,8 @@ export function Segmented<T extends string | number>(props: {
             aria-selected={active}
             onClick={() => props.onChange(o.value)}
             className={cx(
-              "h-8 shrink-0 rounded-full px-3.5 text-[12px] font-medium transition-colors duration-150",
-              active ? "bg-paper text-ink-0" : "text-muted hover:text-paper",
+              "h-7.5 shrink-0 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-150",
+              active ? "bg-ink-1 text-paper shadow-[0_1px_2px_rgba(18,34,43,0.08)]" : "text-muted hover:text-paper",
             )}
           >
             {o.label}
@@ -173,20 +173,19 @@ export function Figure(props: {
     <div className={cx("flex items-baseline gap-1.5 text-paper", props.className)}>
       <span
         className={cx(
-          "tabular font-light tracking-[-0.035em]",
-          size === "xl" && "text-[52px] leading-none sm:text-[60px]",
-          size === "lg" && "text-[38px] leading-none",
-          size === "md" && "text-[22px] leading-none tracking-[-0.02em]",
+          "tabular font-mono font-semibold tracking-[-0.03em]",
+          size === "xl" && "text-[40px] leading-none sm:text-[46px]",
+          size === "lg" && "text-[30px] leading-none sm:text-[32px]",
+          size === "md" && "text-[20px] leading-none tracking-[-0.02em]",
         )}
       >
         {props.value}
       </span>
-      {props.unit && <span className="font-mono text-[11px] text-faint">{props.unit}</span>}
+      {props.unit && <span className="font-mono text-[12px] font-medium text-faint">{props.unit}</span>}
     </div>
   );
 }
 
-/** Delta vs. baseline. Direction glyph + words carry meaning; colour only reinforces. */
 export function Delta({
   value,
   baseline,
@@ -203,7 +202,7 @@ export function Delta({
   suffix?: string;
 }) {
   if (value === null || value === undefined || baseline === null || baseline === undefined) {
-    return <span className="font-mono text-[11px] text-faint">— {suffix}</span>;
+    return <span className="font-mono text-[11.5px] text-faint">— {suffix}</span>;
   }
   const diff = value - baseline;
   const flat = Math.abs(diff) < Math.max(0.05, Math.abs(baseline) * 0.01);
@@ -211,13 +210,13 @@ export function Delta({
   const Icon = flat ? Minus : diff > 0 ? ArrowUp : ArrowDown;
   const s = Math.abs(diff) < 10 ? Math.abs(diff).toFixed(digits) : Math.round(Math.abs(diff)).toLocaleString("en-US");
   return (
-    <span className="inline-flex items-center gap-1 font-mono text-[11px] tabular text-muted">
+    <span className="inline-flex items-center gap-1 font-mono text-[11.5px] tabular text-muted">
       <Icon
         className={cx("h-3 w-3", flat ? "text-faint" : good ? "text-good" : "text-warn")}
-        strokeWidth={2.25}
+        strokeWidth={2.4}
         aria-hidden
       />
-      <span className="text-paper/85">
+      <span className="font-medium text-paper">
         {flat ? "0" : s}
         {unit}
       </span>
@@ -242,7 +241,7 @@ export function Skel({ className, style }: { className?: string; style?: CSSProp
 
 export function EmptyNote({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cx("rounded-xl border border-dashed border-line px-4 py-6 text-center text-[13px] text-faint", className)}>
+    <div className={cx("rounded-xl border border-dashed border-line-strong bg-ink-1/60 px-4 py-7 text-center text-[13px] text-muted", className)}>
       {children}
     </div>
   );
@@ -250,8 +249,8 @@ export function EmptyNote({ children, className }: { children: ReactNode; classN
 
 export function InlineError({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-[rgb(224_99_79/0.3)] bg-[rgb(224_99_79/0.06)] px-3.5 py-2.5 text-[12.5px] text-[#f0b3a8]">
-      <span className="mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full bg-bad" aria-hidden />
+    <div className="flex items-start gap-2.5 rounded-xl border border-bad/25 bg-bad/6 px-3.5 py-2.5 text-[13px] text-bad">
+      <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-bad" aria-hidden />
       <span>{children}</span>
     </div>
   );

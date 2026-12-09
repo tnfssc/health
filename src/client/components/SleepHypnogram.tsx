@@ -155,7 +155,7 @@ export function SleepHypnogram({ session, vtHero }: { session: SleepSession; vtH
             role="img"
             aria-label={`Sleep hypnogram ${clock(startMs)} to ${clock(endMs)}`}
             tabIndex={0}
-            className="block touch-pan-y outline-none"
+            className="block h-auto w-full max-w-full touch-pan-y outline-none"
             onPointerMove={(e) => scrubAt(e.clientX, e.currentTarget)}
             onPointerDown={(e) => scrubAt(e.clientX, e.currentTarget)}
             onPointerLeave={(e) => {
@@ -178,7 +178,7 @@ export function SleepHypnogram({ session, vtHero }: { session: SleepSession; vtH
               const dim = highlight && highlight !== k;
               return (
                 <g key={k}>
-                  <rect x={GUTTER} y={y} width={plotW} height={LANE_H} rx={5} fill="rgb(236 232 223 / 0.022)" />
+                  <rect x={GUTTER} y={y} width={plotW} height={LANE_H} rx={5} fill="var(--color-ink-2)" opacity={0.65} />
                   <text
                     x={0}
                     y={y + LANE_H / 2}
@@ -196,11 +196,11 @@ export function SleepHypnogram({ session, vtHero }: { session: SleepSession; vtH
 
             {/* Hour grid */}
             {ticks.map((t) => (
-              <line key={t} x1={xOf(t)} x2={xOf(t)} y1={TOP} y2={plotH} stroke="rgb(236 232 223 / 0.05)" />
+              <line key={t} x1={xOf(t)} x2={xOf(t)} y1={TOP} y2={plotH} stroke="var(--color-line)" />
             ))}
 
             {/* Trace */}
-            <path d={trace} fill="none" stroke="rgb(236 232 223 / 0.22)" strokeWidth={1} strokeLinejoin="round" />
+            <path d={trace} fill="none" stroke="var(--color-line-strong)" strokeWidth={1.1} strokeLinejoin="round" />
 
             {/* Stage blocks */}
             {segs.map((g, i) => {

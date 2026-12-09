@@ -149,15 +149,10 @@ export function ConnectMcp() {
   return (
     <div className="space-y-14">
       <PageHeader
-        eyebrow="Single-tool MCP"
-        title={
-          <>
-            Give your agent <span className="italic text-muted">a pulse.</span>
-          </>
-        }
+        title="Connect MCP"
         lede={
           <>
-            One read-only tool, <code className="font-mono text-[12.5px] text-paper">health</code>, speaks a tiny CLI. OAuth 2.1 with
+            One read-only tool, <code className="font-mono text-[12.5px] font-medium text-paper">health</code>, speaks a compact CLI. OAuth 2.1 with
             PKCE for clients that support it; personal API keys for everything else.
           </>
         }
@@ -166,8 +161,8 @@ export function ConnectMcp() {
       {/* Endpoint plate */}
       <div className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="min-w-0">
-          <div className="eyebrow">Endpoint · streamable HTTP</div>
-          <code className="mt-3 block break-all font-mono text-[16px] text-paper sm:text-[19px]">{mcpUrl}</code>
+          <div className="label-sm">Streamable HTTP endpoint</div>
+          <code className="mt-1.5 block break-all font-mono text-[15px] font-medium text-paper sm:text-[17px]">{mcpUrl}</code>
         </div>
         <Button variant="primary" onClick={() => void copy("url", mcpUrl)} className="shrink-0">
           {copied === "url" ? "Copied to clipboard" : "Copy URL"}
@@ -251,15 +246,15 @@ export function ConnectMcp() {
 
       {/* Playground */}
       <Section title="Playground" meta="exact output your agent receives">
-        <div className="overflow-hidden rounded-2xl border border-line bg-ink-0">
-          <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line px-3 py-2.5">
+        <div className="overflow-hidden rounded-2xl border border-rail bg-rail text-rail-ink">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-rail-line px-3 py-2.5">
             {QUICK_COMMANDS.map((q) => (
               <button
                 key={q}
                 onClick={() => void runCommand(q)}
                 className={cx(
-                  "h-7 shrink-0 rounded-full px-3 font-mono text-[11px] transition-colors active:scale-[0.97]",
-                  lastRun?.cmd === q ? "bg-ink-3 text-paper" : "text-muted hover:bg-white/[0.04] hover:text-paper",
+                  "h-7 shrink-0 rounded-md px-2.5 font-mono text-[11.5px] transition-colors active:scale-[0.97]",
+                  lastRun?.cmd === q ? "bg-rail-2 text-rail-ink" : "text-rail-muted hover:bg-rail-2/70 hover:text-rail-ink",
                 )}
               >
                 {q}
@@ -272,9 +267,9 @@ export function ConnectMcp() {
               e.preventDefault();
               void runCommand(command);
             }}
-            className="flex items-center gap-2 border-b border-line px-4 py-2"
+            className="flex items-center gap-2 border-b border-rail-line px-4 py-2"
           >
-            <span className="select-none font-mono text-[12px] text-signal">health ›</span>
+            <span className="select-none font-mono text-[12px] font-semibold text-signal">health ›</span>
             <input
               value={command}
               onChange={(e) => setCommand(e.target.value)}
@@ -295,28 +290,40 @@ export function ConnectMcp() {
               autoComplete="off"
               aria-label="health command"
               placeholder="today · day 2026-12-09 · sleep --stages · trends hrv --days 30"
-              className="h-9 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-paper outline-none placeholder:text-faint"
+              className="h-9 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-rail-ink outline-none placeholder:text-rail-muted/70"
             />
-            <Button type="submit" size="sm" variant="primary" pending={running} icon={<CornerDownLeft className="h-3.5 w-3.5" />}>
-              Run
-            </Button>
+            <button
+              type="submit"
+              disabled={running}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-signal px-3 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              <CornerDownLeft className="h-3.5 w-3.5" /> Run
+            </button>
           </form>
 
           <LoadingBar active={running} className="-mt-px" />
           <pre
             className={cx(
-              "max-h-[440px] min-h-[180px] overflow-auto whitespace-pre-wrap px-4 py-4 font-mono text-[12px] leading-[1.7] text-paper/90 transition-opacity duration-200",
+              "max-h-[440px] min-h-[180px] overflow-auto whitespace-pre-wrap px-4 py-4 font-mono text-[12px] leading-[1.7] text-rail-ink/90 transition-opacity duration-200",
               running && "opacity-50",
-              lastRun && !lastRun.ok && "text-[#f0b3a8]",
+              lastRun && !lastRun.ok && "text-[#fca5a5]",
             )}
           >
             {output || (running ? "" : "Run a command above.")}
           </pre>
-          <div className="flex items-center justify-between border-t border-line px-4 py-2 font-mono text-[10.5px] text-faint">
+          <div className="flex items-center justify-between border-t border-rail-line px-4 py-2 font-mono text-[11px] text-rail-muted">
             <span>
               {running ? "running…" : lastRun ? `${lastRun.ok ? "ok" : "error"} · ${lastRun.cmd} · ${lastRun.ms}ms` : "idle"}
             </span>
-            {output && <CopyButton copied={copied === "out"} onCopy={() => void copy("out", output)} className="h-6 px-2" />}
+            {output && (
+              <button
+                type="button"
+                onClick={() => void copy("out", output)}
+                className="rounded-md px-2 py-1 font-mono text-[11px] text-rail-muted hover:bg-rail-2 hover:text-rail-ink"
+              >
+                {copied === "out" ? "Copied" : "Copy output"}
+              </button>
+            )}
           </div>
         </div>
       </Section>
@@ -331,7 +338,7 @@ export function ConnectMcp() {
               onChange={(e) => setKeyName(e.target.value)}
               placeholder="Name it — e.g. Cursor laptop"
               aria-label="Key name"
-              className="h-10 min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 text-[13px] text-paper outline-none transition-colors placeholder:text-faint focus:border-line-strong"
+              className="h-9.5 min-w-0 flex-1 rounded-lg border border-line-strong bg-ink-1 px-3.5 text-[13px] text-paper outline-none transition-colors placeholder:text-faint focus:border-rail"
             />
             <Button type="submit" pending={creating} disabled={!keyName.trim()} icon={<Plus className="h-3.5 w-3.5" />}>
               Create
@@ -344,9 +351,9 @@ export function ConnectMcp() {
           )}
 
           {createdKey && (
-            <div className="rise-in mt-4 rounded-xl border border-[rgb(215_243_107/0.3)] bg-[rgb(215_243_107/0.05)] p-4">
-              <div className="eyebrow !text-signal">Shown once · copy it now</div>
-              <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="rise-in mt-4 rounded-xl border border-good/30 bg-good/8 p-4">
+              <div className="text-[12px] font-semibold text-good">Shown once — copy it now</div>
+              <div className="mt-2.5 flex items-center justify-between gap-3">
                 <code className="break-all font-mono text-[12.5px] text-paper">{createdKey}</code>
                 <CopyButton copied={copied === "newkey"} onCopy={() => void copy("newkey", createdKey)} />
               </div>

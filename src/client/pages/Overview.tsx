@@ -52,15 +52,14 @@ export function Overview({
   if (!googleSource && data.totals.daysTracked === 0) {
     return (
       <div className="space-y-14">
-        <PageHeader eyebrow="Getting started" title={<>{greeting()}{firstName ? `, ${firstName}` : ""}.</>} />
-        <div className="grid gap-10 border-t border-line pt-10 md:grid-cols-[1fr_1.1fr]">
-          <div className="space-y-4">
-            <div className="eyebrow">01 · Connect a source</div>
-            <p className="font-serif text-[30px] leading-[1.1] text-paper">
-              Nothing to read yet. Connect your wearable and this page becomes your daily instrument.
-            </p>
+        <PageHeader title={<>{greeting()}{firstName ? `, ${firstName}` : ""}</>} sub="Connect your wearable to start tracking" />
+        <div className="panel grid gap-8 p-6 sm:p-8 md:grid-cols-[1fr_1.1fr]">
+          <div className="space-y-3">
+            <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-paper">
+              Connect a source to bring your daily biometrics here.
+            </h2>
           </div>
-          <div className="space-y-6">
+          <div className="space-y-5">
             <p className="text-[14px] leading-relaxed text-muted">
               Google Health covers Fitbit, Fitbit Air and Pixel Watch with read-only scopes. iPhone and Apple Watch data can
               be pushed through a private webhook instead.
@@ -68,13 +67,13 @@ export function Overview({
             <div className="flex flex-wrap gap-3">
               <a
                 href="/sources/google-health/connect"
-                className="inline-flex h-10 items-center gap-2 rounded-full bg-signal px-5 text-[13px] font-medium text-signal-ink transition-transform hover:bg-[#e2f78f] active:scale-[0.97]"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-rail px-4.5 text-[13px] font-semibold text-rail-ink transition-colors hover:bg-rail-2 active:scale-[0.98]"
               >
                 Connect Google Health <ArrowRight className="h-4 w-4" />
               </a>
               <button
                 onClick={() => onNavigate("sources")}
-                className="inline-flex h-10 items-center rounded-full border border-line-strong px-5 text-[13px] text-paper transition-colors hover:bg-white/[0.03]"
+                className="inline-flex h-10 items-center rounded-lg border border-line-strong bg-ink-1 px-4.5 text-[13px] font-medium text-paper transition-colors hover:bg-ink-2"
               >
                 Apple Health &amp; other sources
               </button>
@@ -101,18 +100,21 @@ export function Overview({
   return (
     <div className="space-y-14">
       <PageHeader
-        eyebrow={
-          <span className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-signal" />
-            Today
-            {latestDate && <span style={{ viewTransitionName: "hero-date" }} className="text-muted">· {fmtWeekday(latestDate)} {fmtDayMonth(latestDate)}</span>}
-          </span>
-        }
         title={
           <>
             {greeting()}
-            {firstName ? <span className="italic text-muted">, {firstName}</span> : ""}.
+            {firstName ? `, ${firstName}` : ""}
           </>
+        }
+        sub={
+          latestDate ? (
+            <span className="inline-flex items-center gap-2 font-mono text-[12.5px] text-muted">
+              <span className="h-2 w-2 rounded-full bg-signal" />
+              <span style={{ viewTransitionName: "hero-date" }}>
+                {fmtWeekday(latestDate)}, {fmtDayMonth(latestDate)}
+              </span>
+            </span>
+          ) : undefined
         }
         aside={
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3 font-mono text-[11px] text-muted">
@@ -131,7 +133,7 @@ export function Overview({
             {latestDate && (
               <button
                 onClick={() => onInspectDate(latestDate)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line-strong px-3.5 font-sans text-[12px] text-paper transition-colors hover:bg-white/[0.03] active:scale-[0.97]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-ink-1 px-3.5 font-sans text-[12.5px] font-medium text-paper transition-colors hover:bg-ink-2 active:scale-[0.98]"
               >
                 What happened today <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
@@ -269,7 +271,7 @@ export function Overview({
               <button
                 key={w.id}
                 onClick={() => onInspectDate(w.date)}
-                className="group grid w-full grid-cols-[52px_1fr_auto] items-center gap-4 rounded-lg px-3 py-3.5 text-left transition-colors hover:bg-white/[0.02]"
+                className="group grid w-full grid-cols-[52px_1fr_auto] items-center gap-4 rounded-lg px-3 py-3.5 text-left transition-colors hover:bg-ink-2/70"
               >
                 <span className="font-mono text-[11px] uppercase leading-tight text-faint">
                   {fmtWeekday(w.date)}

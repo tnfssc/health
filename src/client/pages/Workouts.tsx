@@ -76,12 +76,8 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
   return (
     <div className="space-y-10">
       <PageHeader
-        eyebrow="Exercise log"
-        title={
-          <>
-            Workouts<span className="italic text-muted">, {list.length} logged</span>
-          </>
-        }
+        title="Workouts"
+        sub={`${list.length} logged sessions`}
         aside={
           <dl className="flex gap-8 font-mono text-[11px] text-faint">
             <div>
@@ -111,12 +107,12 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
                 aria-selected={active}
                 onClick={() => setFilter(t)}
                 className={cx(
-                  "inline-flex h-8 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] transition-colors duration-150 active:scale-[0.97]",
-                  active ? "border-paper bg-paper text-ink-0" : "border-line text-muted hover:text-paper",
+                  "inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 active:scale-[0.98]",
+                  active ? "border-rail bg-rail text-rail-ink" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
                 )}
               >
                 {t === "ALL" ? "All" : titleCase(t)}
-                <span className={cx("font-mono text-[10.5px] tabular", active ? "text-ink-0/60" : "text-faint")}>
+                <span className={cx("font-mono text-[11px] tabular", active ? "text-rail-muted" : "text-faint")}>
                   {t === "ALL" ? list.length : counts.get(t)}
                 </span>
               </button>
@@ -133,10 +129,10 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
         <div className="space-y-12">
           {groups.map((g) => (
             <section key={g.month}>
-              <div className="eyebrow mb-3">{monthLabel(g.month)}</div>
-              <div className="divide-y divide-line border-y border-line">
+              <h3 className="mb-3 text-[13px] font-semibold text-muted">{monthLabel(g.month)}</h3>
+              <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-ink-1">
                 {g.items.map((w) => (
-                  <article key={w.id} className="grid grid-cols-[44px_1fr] gap-x-4 gap-y-4 py-5 md:grid-cols-[60px_minmax(0,1fr)_auto] md:items-center">
+                  <article key={w.id} className="grid grid-cols-[44px_1fr] gap-x-4 gap-y-4 px-5 py-4.5 md:grid-cols-[60px_minmax(0,1fr)_auto] md:items-center">
                     <div className="leading-none">
                       <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">{fmtWeekday(w.date)}</div>
                       <div className="mt-1.5 tabular text-[24px] font-light tracking-[-0.03em] text-paper">{dayOfMonth(w.date)}</div>
@@ -177,7 +173,7 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
                       {w.hasGps && (
                         <a
                           href={`/api/workouts/${encodeURIComponent(w.externalId)}/tcx`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] text-muted transition-colors hover:bg-white/[0.04] hover:text-paper"
+                          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium text-muted transition-colors hover:bg-ink-2 hover:text-paper"
                         >
                           <Download className="h-3.5 w-3.5" /> TCX
                         </a>

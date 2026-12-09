@@ -175,7 +175,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           width={width}
           height={svgH}
           viewBox={`0 0 ${width} ${svgH}`}
-          className="block touch-pan-y"
+          className="block h-auto w-full max-w-full touch-pan-y"
           role="img"
           aria-label="24-hour heart rate, steps and workouts"
           onPointerMove={(e) => onMove(e.clientX, e.currentTarget)}
@@ -195,7 +195,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           </defs>
 
           {/* Night shading 00–06 */}
-          <rect x={x(0)} y={hrTop} width={x(360) - x(0)} height={axisTop - hrTop} fill="rgb(236 232 223 / 0.018)" />
+          <rect x={x(0)} y={hrTop} width={x(360) - x(0)} height={axisTop - hrTop} fill="var(--color-ink-2)" opacity={0.55} />
 
           {/* Workout windows: hatched lane on top + faint column through the plot */}
           {bands.map((b) => {
@@ -217,7 +217,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           {/* HR grid */}
           {yTicks.map((t) => (
             <g key={t}>
-              <line x1={GUTTER_L} x2={GUTTER_L + plotW} y1={y(t)} y2={y(t)} stroke="rgb(236 232 223 / 0.055)" />
+              <line x1={GUTTER_L} x2={GUTTER_L + plotW} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />
               <text x={GUTTER_L - 8} y={y(t)} textAnchor="end" dominantBaseline="central" fontSize={10} className="font-mono" fill="var(--color-faint)">
                 {t}
               </text>
@@ -233,7 +233,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           ))}
 
           {/* Steps lane */}
-          <line x1={GUTTER_L} x2={GUTTER_L + plotW} y1={axisTop} y2={axisTop} stroke="rgb(236 232 223 / 0.12)" />
+          <line x1={GUTTER_L} x2={GUTTER_L + plotW} y1={axisTop} y2={axisTop} stroke="var(--color-line-strong)" />
           <text x={GUTTER_L - 8} y={stepsTop + 6} textAnchor="end" fontSize={9} className="font-mono" letterSpacing="0.06em" fill="var(--color-faint)">
             STEP
           </text>
@@ -249,8 +249,8 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
                 width={barW}
                 height={h}
                 rx={Math.min(1.5, barW / 2)}
-                fill="var(--color-paper)"
-                opacity={hover === i ? 0.85 : hover !== null ? 0.22 : 0.36}
+                fill="var(--color-steps)"
+                opacity={hover === i ? 0.95 : hover !== null ? 0.3 : 0.6}
               />
             );
           })}
