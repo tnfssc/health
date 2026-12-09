@@ -1,235 +1,327 @@
-import { AlertTriangle, BatteryCharging, Check, Copy, Link2, RefreshCw, Smartphone, Trash2 } from "lucide-react";
+import { ArrowUpRight, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ConnectedSource } from "../../shared/types.ts";
+import { SourcesSkeleton } from "../components/Skeletons.tsx";
+import { Button, CopyButton, InlineError, PageHeader, Section, cx } from "../components/ui.tsx";
 import { api } from "../lib/api.ts";
 import { fmtRelative } from "../lib/format.ts";
+import { useArm, useCopy } from "../lib/hooks.ts";
 
-export function Sources({ onDataChanged }: { onDataChanged: () => void }) {
-  const [sources, setSources] = useState<ConnectedSource[]>([]);
+const SOURCE_ERRORS: Record<string, string> = {
+  expired: "The Google Health authorization expired before it finished. Try connecting again.",
+  missing_params: "Google returned without an authorization code. Try connecting again.",
+  no_refresh_token: "Google didn’t grant offline access. Remove Health from your Google account’s third-party access, then reconnect.",
+  access_denied: "Access was declined on the Google consent screen.",
+};
+
+function StatusDot({ state }: { state: "on" | "off" | "warn" }) {
+  return (
+    <span
+      className={cx(
+        "relative inline-flex h-2 w-2 rounded-full",
+        state === "on" && "bg-good",
+        state === "off" && "bg-faint",
+        state === "warn" && "bg-warn",
+      )}
+    >
+      {state === "on" && <span className="absolute inset-0 animate-ping rounded-full bg-good opacity-30 motion-reduce:hidden" />}
+    </span>
+  );
+}
+
+function BatteryMeter({ level }: { level: number }) {
+  const segs = 10;
+  const lit = Math.round((Math.max(0, Math.min(100, level)) / 100) * segs);
+  return (
+    <span className="flex items-center gap-2.5" aria-label={`Battery ${level}%`}>
+      <span className="flex gap-[2px]">
+        {Array.from({ length: segs }, (_, i) => (
+          <span
+            key={i}
+            className="h-3 w-[4px] rounded-[1px]"
+            style={{ background: i < lit ? (level <= 20 ? "var(--color-warn)" : "var(--color-paper)") : "rgb(236 232 223 / 0.1)" }}
+          />
+        ))}
+      </span>
+      <span className="font-mono text-[12px] tabular text-paper">{level}%</span>
+    </span>
+  );
+}
+
+export function Sources({ onDataChanged, initialError }: { onDataChanged: () => Promise<void> | void; initialError?: string | null }) {
+  const [sources, setSources] = useState<ConnectedSource[] | null>(null);
   const [publicUrl, setPublicUrl] = useState("https://health.sharath.page");
-  const [syncing, setSyncing] = useState(false);
-  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<number | null>(null);
+  const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [appleToken, setAppleToken] = useState<{ token: string; webhookUrl: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [minting, setMinting] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
   const [wiping, setWiping] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(
+    initialError ? (SOURCE_ERRORS[initialError] ?? `Google Health connection failed (${initialError}).`) : null,
+  );
+  const { copied, copy } = useCopy();
+  const { armed, arm } = useArm();
 
-  const load = () => {
-    api.sources().then((res) => {
-      setSources(res.sources);
-      setPublicUrl(res.publicUrl);
-    });
-  };
+  const load = () =>
+    api
+      .sources()
+      .then((res) => {
+        setSources(res.sources);
+        setPublicUrl(res.publicUrl);
+        setLoadError(null);
+      })
+      .catch((err) => setLoadError(err instanceof Error ? err.message : "Could not load sources"));
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
+
+  if (!sources) {
+    if (loadError)
+      return (
+        <div className="mx-auto max-w-md space-y-4 py-16">
+          <InlineError>{loadError}</InlineError>
+          <Button onClick={() => void load()}>Try again</Button>
+        </div>
+      );
+    return <SourcesSkeleton />;
+  }
 
   const google = sources.find((s) => s.provider === "google_health");
   const apple = sources.find((s) => s.provider === "apple_health");
+  const connected = google?.status === "connected";
 
   const runSync = async (days: number) => {
-    setSyncing(true);
+    setSyncing(days);
     setSyncMsg(null);
     try {
       const res = await api.sync(days, Math.min(days, 14));
       const first = res.results[0];
-      setSyncMsg(first?.ok ? `Synced last ${days} days cleanly.` : first?.error || "Sync finished.");
-      load();
-      onDataChanged();
+      setSyncMsg(
+        first?.ok ? { ok: true, text: `Synced the last ${days} days.` } : { ok: false, text: first?.error || "Sync finished with no result." },
+      );
+      await load();
+      await onDataChanged();
     } catch (err) {
-      setSyncMsg(err instanceof Error ? err.message : "Sync failed");
+      setSyncMsg({ ok: false, text: err instanceof Error ? err.message : "Sync failed" });
     } finally {
-      setSyncing(false);
+      setSyncing(null);
+    }
+  };
+
+  const disconnect = async () => {
+    if (armed !== "disconnect") {
+      arm("disconnect");
+      return;
+    }
+    arm(null);
+    setDisconnecting(true);
+    try {
+      await api.disconnectSource("google_health");
+      await load();
+      await onDataChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not disconnect");
+    } finally {
+      setDisconnecting(false);
+    }
+  };
+
+  const mint = async () => {
+    setMinting(true);
+    try {
+      const res = await api.createAppleToken();
+      setAppleToken(res);
+      await load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not create token");
+    } finally {
+      setMinting(false);
+    }
+  };
+
+  const wipe = async () => {
+    if (!window.confirm("Wipe all synced health data, tokens, and connected MCP sessions?")) return;
+    setWiping(true);
+    try {
+      await api.wipeData();
+      setAppleToken(null);
+      await load();
+      await onDataChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Wipe failed");
+    } finally {
+      setWiping(false);
     }
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="text-xs font-mono text-emerald-400 uppercase tracking-wider">Data Sources</div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white mt-0.5">Wearables &amp; Sync</h1>
-      </div>
+    <div className="space-y-14">
+      <PageHeader
+        eyebrow="Data sources"
+        title={
+          <>
+            Wearables <span className="italic text-muted">&amp; sync</span>
+          </>
+        }
+        lede="Health only ever reads. Tokens are encrypted at rest, and Google Health auto-syncs every 30 minutes."
+      />
+
+      {actionError && <InlineError>{actionError}</InlineError>}
 
       {/* Google Health */}
-      <div className="card-surface rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center">
-              <Link2 className="w-5 h-5 text-emerald-400" />
+      <Section
+        title="Google Health"
+        meta="Fitbit · Fitbit Air · Pixel Watch"
+        action={
+          <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
+            <StatusDot state={connected ? (google?.lastSyncError ? "warn" : "on") : "off"} />
+            {connected ? "connected" : (google?.status ?? "not connected")}
+          </span>
+        }
+      >
+        <div className="panel p-5 sm:p-6">
+          <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+            <div className="font-mono text-[11.5px] leading-relaxed text-muted">
+              {google ? (
+                <>
+                  last sync <span className="text-paper">{fmtRelative(google.lastSyncAt).toLowerCase()}</span>
+                  {google.lastSyncStatus ? <span className="text-faint"> · {google.lastSyncStatus}</span> : null}
+                  <br />
+                  <span className="text-faint">auto-sync every 30 min via Cloudflare Cron</span>
+                </>
+              ) : (
+                <span className="font-sans text-[13.5px]">Read-only scopes. Connecting asks Google for health data access separately from sign-in.</span>
+              )}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-white">Google Health</h2>
-                <span
-                  className={`text-[11px] px-2 py-0.5 rounded-full border ${
-                    google?.status === "connected"
-                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                      : "bg-zinc-800 text-zinc-400 border-white/10"
-                  }`}
+            <div className="flex flex-wrap gap-2">
+              {connected ? (
+                <>
+                  <Button
+                    variant="primary"
+                    pending={syncing === 30}
+                    disabled={syncing !== null}
+                    icon={<RefreshCw className="h-3.5 w-3.5" />}
+                    onClick={() => void runSync(30)}
+                  >
+                    Sync 30 days
+                  </Button>
+                  <Button pending={syncing === 90} disabled={syncing !== null} onClick={() => void runSync(90)}>
+                    Backfill 90 days
+                  </Button>
+                  <Button variant={armed === "disconnect" ? "danger" : "quiet"} pending={disconnecting} onClick={() => void disconnect()}>
+                    {armed === "disconnect" ? "Confirm disconnect" : "Disconnect"}
+                  </Button>
+                </>
+              ) : (
+                <a
+                  href="/sources/google-health/connect"
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-signal px-5 text-[13px] font-medium text-signal-ink transition-transform hover:bg-[#e2f78f] active:scale-[0.97]"
                 >
-                  {google?.status === "connected" ? "Connected" : google?.status ?? "Not connected"}
+                  Connect Google Health <ArrowUpRight className="h-4 w-4" />
+                </a>
+              )}
+            </div>
+          </div>
+
+          {(syncing !== null || syncMsg) && (
+            <div className="rise-in mt-5 flex items-center gap-2 font-mono text-[11.5px]" aria-live="polite">
+              {syncing !== null ? (
+                <span className="text-muted">pulling {syncing} days from Google Health… this can take a minute</span>
+              ) : syncMsg ? (
+                <span className={syncMsg.ok ? "text-good" : "text-[#f0b3a8]"}>
+                  {syncMsg.ok ? "✓ " : "✕ "}
+                  {syncMsg.text}
                 </span>
-              </div>
-              <p className="text-xs text-zinc-400">
-                Fitbit, Fitbit Air, Pixel Watch &amp; Google Health Connect (read-only scopes)
-              </p>
+              ) : null}
             </div>
-          </div>
+          )}
 
-          <div className="flex flex-wrap gap-2">
-            {google?.status === "connected" ? (
-              <>
-                <button
-                  onClick={() => runSync(30)}
-                  disabled={syncing}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} /> Sync 30d
-                </button>
-                <button
-                  onClick={() => runSync(90)}
-                  disabled={syncing}
-                  className="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 text-xs font-medium cursor-pointer disabled:opacity-50"
-                >
-                  Backfill 90d
-                </button>
-                <button
-                  onClick={async () => {
-                    await api.disconnectSource("google_health");
-                    load();
-                    onDataChanged();
-                  }}
-                  className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-medium cursor-pointer"
-                >
-                  Disconnect
-                </button>
-              </>
-            ) : (
-              <a
-                href="/sources/google-health/connect"
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs"
-              >
-                Connect Google Health
-              </a>
-            )}
-          </div>
-        </div>
+          {google?.lastSyncError && (
+            <div className="mt-5">
+              <InlineError>Last sync error: {google.lastSyncError}</InlineError>
+            </div>
+          )}
 
-        {syncMsg && <div className="text-xs text-emerald-300">{syncMsg}</div>}
-        {google?.lastSyncError && (
-          <div className="text-xs text-rose-300 bg-rose-500/10 border border-rose-500/25 rounded-xl px-3 py-2">
-            Last sync error: {google.lastSyncError}
-          </div>
-        )}
-
-        {google && (
-          <div className="text-xs text-zinc-500">
-            Last synced: {fmtRelative(google.lastSyncAt)} · Auto-syncs every 30 minutes via Cloudflare Cron
-          </div>
-        )}
-
-        {google && google.devices.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/[0.06]">
-            {google.devices.map((d, i) => (
-              <div key={i} className="rounded-xl bg-white/[0.03] border border-white/[0.06] p-3.5 flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-medium text-white">{d.deviceVersion ?? d.deviceType ?? "Device"}</div>
-                  <div className="text-[11px] text-zinc-500">Last sync: {d.lastSyncTime ?? "—"}</div>
-                </div>
-                {d.batteryLevel !== undefined && (
-                  <div className="flex items-center gap-1.5 text-xs font-semibold tabular text-emerald-300">
-                    <BatteryCharging className="w-4 h-4" /> {d.batteryLevel}%
+          {google && google.devices.length > 0 && (
+            <div className="mt-6 divide-y divide-line border-t border-line">
+              {google.devices.map((d, i) => (
+                <div key={i} className="flex flex-wrap items-center justify-between gap-3 py-4 last:pb-0">
+                  <div>
+                    <div className="text-[14px] text-paper">{d.deviceVersion ?? d.deviceType ?? "Device"}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-faint">last seen {d.lastSyncTime ?? "—"}</div>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Apple Health Webhook Ingest (Ready for iPhone users!) */}
-      <div className="card-surface rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/25 flex items-center justify-center">
-              <Smartphone className="w-5 h-5 text-sky-400" />
+                  {d.batteryLevel !== undefined && <BatteryMeter level={d.batteryLevel} />}
+                </div>
+              ))}
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-white">Apple Health (Webhook)</h2>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/25">
-                  {apple?.hasIngestToken ? "Webhook Ready" : "Beta"}
-                </span>
-              </div>
-              <p className="text-xs text-zinc-400">
-                Push Apple Watch / iPhone HealthKit data via Health Auto Export or an iOS Shortcut — no Apple cloud API required.
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={async () => {
-              const res = await api.createAppleToken();
-              setAppleToken(res);
-              load();
-            }}
-            className="px-4 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.12] text-zinc-100 text-xs font-medium cursor-pointer shrink-0"
-          >
-            {apple?.hasIngestToken ? "Rotate Ingest Token" : "Generate Ingest Token"}
-          </button>
+          )}
         </div>
+      </Section>
 
-        {appleToken && (
-          <div className="rounded-xl bg-sky-500/10 border border-sky-500/25 p-4 space-y-2 text-xs">
-            <div className="text-sky-200 font-medium">POST endpoint &amp; Bearer token (shown once):</div>
-            <div className="font-mono text-white break-all">URL: {appleToken.webhookUrl}</div>
-            <div className="flex items-center justify-between gap-2 font-mono text-emerald-300 break-all">
-              <span>Authorization: Bearer {appleToken.token}</span>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(appleToken.token);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1800);
-                }}
-                className="p-1.5 rounded-lg hover:bg-white/10 shrink-0 cursor-pointer"
-              >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              </button>
-            </div>
+      {/* Apple Health */}
+      <Section
+        title="Apple Health"
+        meta="webhook · beta"
+        action={
+          <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
+            <StatusDot state={apple?.hasIngestToken ? "on" : "off"} />
+            {apple?.hasIngestToken ? "webhook ready" : "no token"}
+          </span>
+        }
+      >
+        <div className="panel p-5 sm:p-6">
+          <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+            <p className="max-w-lg text-[13.5px] leading-relaxed text-muted">
+              Push Apple Watch and iPhone HealthKit data with Health Auto Export or an iOS Shortcut. No Apple cloud API involved.
+            </p>
+            <Button pending={minting} onClick={() => void mint()}>
+              {apple?.hasIngestToken ? "Rotate ingest token" : "Generate ingest token"}
+            </Button>
           </div>
-        )}
 
-        <div className="text-xs text-zinc-500">
-          Endpoint: <code className="text-zinc-300">{publicUrl}/api/ingest/apple-health</code> · Compatible with Health Auto Export JSON &amp; custom iOS Shortcuts.
+          {appleToken && (
+            <div className="rise-in mt-5 space-y-3 rounded-xl border border-[rgb(215_243_107/0.3)] bg-[rgb(215_243_107/0.05)] p-4">
+              <div className="eyebrow !text-signal">Shown once · copy it now</div>
+              <div className="flex items-center justify-between gap-3">
+                <code className="min-w-0 break-all font-mono text-[12px] text-paper">
+                  <span className="text-faint">POST </span>
+                  {appleToken.webhookUrl}
+                </code>
+                <CopyButton copied={copied === "url"} onCopy={() => void copy("url", appleToken.webhookUrl)} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <code className="min-w-0 break-all font-mono text-[12px] text-paper">
+                  <span className="text-faint">Authorization: Bearer </span>
+                  {appleToken.token}
+                </code>
+                <CopyButton copied={copied === "token"} onCopy={() => void copy("token", appleToken.token)} />
+              </div>
+            </div>
+          )}
+
+          <div className="mt-5 font-mono text-[11px] text-faint">
+            endpoint <span className="text-muted">{publicUrl}/api/ingest/apple-health</span> · Health Auto Export JSON &amp; custom Shortcuts
+          </div>
         </div>
-      </div>
+      </Section>
 
-      {/* Danger Zone: Wipe Data */}
-      <div className="rounded-2xl bg-rose-950/20 border border-rose-500/20 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+      {/* Danger zone */}
+      <Section title="Danger zone">
+        <div className="flex flex-col gap-5 rounded-2xl border border-[rgb(224_99_79/0.22)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
-            <h3 className="text-sm font-semibold text-rose-200">Wipe All Synced Health Data</h3>
-            <p className="text-xs text-rose-200/70 mt-0.5">
-              Revokes Google tokens, deletes all cached metrics, sleep, workouts, MCP sessions, and API keys. Your invite stays active if you want to reconnect later.
+            <h3 className="text-[14px] text-paper">Wipe all synced health data</h3>
+            <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-muted">
+              Revokes Google tokens and deletes cached metrics, sleep, workouts, MCP sessions and API keys. Your invite stays active.
             </p>
           </div>
+          <Button variant="danger" pending={wiping} icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => void wipe()}>
+            {wiping ? "Wiping" : "Wipe all data"}
+          </Button>
         </div>
-        <button
-          disabled={wiping}
-          onClick={async () => {
-            if (!window.confirm("Wipe all synced health data, tokens, and connected MCP sessions?")) return;
-            setWiping(true);
-            await api.wipeData();
-            setWiping(false);
-            load();
-            onDataChanged();
-          }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-200 text-xs font-semibold shrink-0 cursor-pointer disabled:opacity-50"
-        >
-          <Trash2 className="w-3.5 h-3.5" /> {wiping ? "Wiping..." : "Wipe All Data"}
-        </button>
-      </div>
+      </Section>
     </div>
   );
 }

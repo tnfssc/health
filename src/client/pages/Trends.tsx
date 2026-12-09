@@ -1,17 +1,13 @@
-import { useEffect, useState } from "react";
-import {
-  Area,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { ArrowUpRight, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { BodyMeasurement, DailyMetric } from "../../shared/types.ts";
-import { api } from "../lib/api.ts";
-import { fmtDurationMins, fmtNumber, fmtShortDate } from "../lib/format.ts";
+import { TrendsSkeleton } from "../components/Skeletons.tsx";
+import { Sparkline } from "../components/Sparkline.tsx";
+import { Strip, StripCell } from "../components/Strip.tsx";
+import { TrendChart } from "../components/TrendChart.tsx";
+import { Button, Figure, InlineError, LoadingBar, PageHeader, Section, Segmented, cx } from "../components/ui.tsx";
+import { loadTrends, peekTrends } from "../lib/cache.ts";
+import { fmtDurationMins, fmtNumber, fmtShortDate, fmtWeekday } from "../lib/format.ts";
 
 type MetricDef = {
   key: string;
@@ -23,254 +19,281 @@ type MetricDef = {
 };
 
 const METRICS: MetricDef[] = [
-  { key: "steps", label: "Steps", color: "#34d399", unit: "", pick: (d) => d.steps, format: (v) => fmtNumber(v) },
-  { key: "sleep", label: "Sleep", color: "#818cf8", unit: "min", pick: (d) => d.sleepMinutes, format: (v) => fmtDurationMins(v) },
-  { key: "rhr", label: "Resting HR", color: "#fb7185", unit: "bpm", pick: (d) => d.restingHr, format: (v) => `${Math.round(v)} bpm` },
-  { key: "hrv", label: "HRV", color: "#38bdf8", unit: "ms", pick: (d) => d.hrvMs, format: (v) => `${v.toFixed(1)} ms` },
-  { key: "spo2", label: "SpO2", color: "#2dd4bf", unit: "%", pick: (d) => d.spo2Avg, format: (v) => `${v.toFixed(1)}%` },
-  { key: "calories", label: "Calories", color: "#fbbf24", unit: "kcal", pick: (d) => d.totalKcal, format: (v) => `${fmtNumber(v)} kcal` },
+  { key: "steps", label: "Steps", color: "var(--color-steps)", unit: "", pick: (d) => d.steps, format: (v) => fmtNumber(v) },
+  { key: "sleep", label: "Sleep", color: "var(--color-sleep)", unit: "", pick: (d) => d.sleepMinutes, format: (v) => fmtDurationMins(v) },
+  { key: "rhr", label: "Resting HR", color: "var(--color-hr)", unit: "bpm", pick: (d) => d.restingHr, format: (v) => `${Math.round(v)}` },
+  { key: "hrv", label: "HRV", color: "var(--color-hrv)", unit: "ms", pick: (d) => d.hrvMs, format: (v) => v.toFixed(1) },
+  { key: "spo2", label: "SpO₂", color: "var(--color-spo2)", unit: "%", pick: (d) => d.spo2Avg, format: (v) => v.toFixed(1) },
+  { key: "calories", label: "Calories", color: "var(--color-energy)", unit: "kcal", pick: (d) => d.totalKcal, format: (v) => fmtNumber(v) },
   {
     key: "azm",
-    label: "Active Zone Min",
-    color: "#f97316",
-    unit: "m",
+    label: "Active zone",
+    color: "var(--color-zones)",
+    unit: "min",
     pick: (d) => (d.fatBurnMin !== null || d.cardioMin !== null ? (d.fatBurnMin ?? 0) + (d.cardioMin ?? 0) + (d.peakMin ?? 0) : null),
-    format: (v) => `${Math.round(v)} min`,
+    format: (v) => `${Math.round(v)}`,
   },
-  { key: "resp", label: "Resp Rate", color: "#22d3ee", unit: "br/m", pick: (d) => d.respRate, format: (v) => `${v.toFixed(1)} br/m` },
-  { key: "temp", label: "Skin Temp", color: "#fb923c", unit: "°C", pick: (d) => d.skinTempC, format: (v) => `${v.toFixed(2)}°C` },
+  { key: "resp", label: "Respiration", color: "var(--color-resp)", unit: "br/min", pick: (d) => d.respRate, format: (v) => v.toFixed(1) },
+  { key: "temp", label: "Skin temp", color: "var(--color-temp)", unit: "°C", pick: (d) => d.skinTempC, format: (v) => v.toFixed(2) },
 ];
 
-export function Trends({ onInspectDate }: { onInspectDate: (date: string) => void }) {
-  const [range, setRange] = useState<number>(30);
+const RANGES = [7, 14, 30, 90] as const;
+
+// Remember the last range across visits (and let App prefetch it before transitioning in).
+let lastRange = 30;
+export const rememberedRange = () => lastRange;
+
+type Payload = { days: DailyMetric[]; body: BodyMeasurement[] };
+
+export function Trends({ onInspectDate, version }: { onInspectDate: (date: string) => void; version: number }) {
+  const [range, setRange] = useState<number>(lastRange);
   const [primaryKey, setPrimaryKey] = useState<string>("steps");
   const [overlayKey, setOverlayKey] = useState<string>("none");
-  const [days, setDays] = useState<DailyMetric[]>([]);
-  const [body, setBody] = useState<BodyMeasurement[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [payload, setPayload] = useState<Payload | null>(() => peekTrends(lastRange) ?? null);
+  const [shownRange, setShownRange] = useState(lastRange);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const req = useRef(0);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    api
-      .trends(range)
+    lastRange = range;
+    const id = ++req.current;
+    const cached = peekTrends(range);
+    if (cached) {
+      setPayload(cached);
+      setShownRange(range);
+      setPending(false);
+      return;
+    }
+    setPending(true);
+    setError(null);
+    loadTrends(range)
       .then((res) => {
-        if (!cancelled) {
-          setDays(res.days);
-          setBody(res.body);
-        }
+        if (id !== req.current) return;
+        setPayload(res);
+        setShownRange(range);
+        setHover(null);
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [range]);
+      .catch((err) => id === req.current && setError(err instanceof Error ? err.message : "Could not load trends"))
+      .finally(() => id === req.current && setPending(false));
+  }, [range, version, retry]);
+
+  if (!payload) {
+    if (error) {
+      return (
+        <div className="mx-auto max-w-md space-y-4 py-16">
+          <InlineError>{error}</InlineError>
+          <Button onClick={() => setRetry((r) => r + 1)}>Try again</Button>
+        </div>
+      );
+    }
+    return <TrendsSkeleton />;
+  }
 
   const primary = METRICS.find((m) => m.key === primaryKey) ?? METRICS[0]!;
-  const overlay = overlayKey === "none" ? null : METRICS.find((m) => m.key === overlayKey) ?? null;
+  const overlay = overlayKey === "none" ? null : (METRICS.find((m) => m.key === overlayKey) ?? null);
+  const days = payload.days;
 
-  const chartData = days.map((d) => ({
-    date: d.date,
-    label: fmtShortDate(d.date),
-    primary: primary.pick(d),
-    overlay: overlay ? overlay.pick(d) : null,
-  }));
+  const primaryPts = days.map((d) => ({ date: d.date, v: primary.pick(d) }));
+  const overlayPts = overlay ? days.map((d) => ({ date: d.date, v: overlay.pick(d) })) : [];
 
-  const validPrimary = chartData.filter((d): d is typeof d & { primary: number } => d.primary !== null);
-  const avgVal =
-    validPrimary.length > 0
-      ? validPrimary.reduce((s, d) => s + d.primary, 0) / validPrimary.length
-      : null;
-  const maxPt = validPrimary.length > 0 ? validPrimary.reduce((a, b) => (b.primary > a.primary ? b : a)) : null;
-  const minPt = validPrimary.length > 0 ? validPrimary.reduce((a, b) => (b.primary < a.primary ? b : a)) : null;
+  const valid = primaryPts.map((p, i) => ({ ...p, i })).filter((p): p is { date: string; v: number; i: number } => p.v !== null);
+  const avg = valid.length ? valid.reduce((s, p) => s + p.v, 0) / valid.length : null;
+  const maxPt = valid.length ? valid.reduce((a, b) => (b.v > a.v ? b : a)) : null;
+  const minPt = valid.length ? valid.reduce((a, b) => (b.v < a.v ? b : a)) : null;
 
-  const weights = body.filter((b) => b.kind === "weight");
+  const hp = hover !== null ? primaryPts[hover] : undefined;
+  const ho = hover !== null && overlay ? overlayPts[hover] : undefined;
+  const weights = payload.body.filter((b) => b.kind === "weight").sort((a, b) => b.measuredAt.localeCompare(a.measuredAt));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <div className="text-xs font-mono text-emerald-400 uppercase tracking-wider">Trends &amp; Correlations</div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white mt-0.5">Longitudinal Explorer</h1>
-        </div>
-        <div className="flex items-center gap-1.5 bg-white/[0.04] p-1 rounded-xl border border-white/[0.07]">
-          {[7, 14, 30, 90].map((d) => (
-            <button
-              key={d}
-              onClick={() => setRange(d)}
-              className={`px-3 py-1 rounded-lg text-xs font-medium cursor-pointer transition ${
-                range === d ? "bg-emerald-500 text-zinc-950 font-semibold" : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              {d}d
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="space-y-10">
+      <PageHeader
+        eyebrow="Trends & correlations"
+        title={
+          <>
+            The long view<span className="italic text-muted">, {shownRange} days</span>
+          </>
+        }
+        aside={
+          <Segmented
+            ariaLabel="Range"
+            value={range}
+            onChange={(v) => setRange(v)}
+            options={RANGES.map((r) => ({ value: r, label: <span className="font-mono tabular">{r}d</span> }))}
+          />
+        }
+      />
 
-      {/* Metric selector pills */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {METRICS.map((m) => (
+      {/* Metric selector */}
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="Metric">
+        {METRICS.map((m) => {
+          const active = primaryKey === m.key;
+          return (
             <button
               key={m.key}
-              onClick={() => setPrimaryKey(m.key)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition cursor-pointer ${
-                primaryKey === m.key
-                  ? "bg-white/10 text-white border-white/25"
-                  : "bg-white/[0.03] text-zinc-400 border-white/[0.06] hover:text-zinc-200"
-              }`}
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setPrimaryKey(m.key);
+                if (overlayKey === m.key) setOverlayKey("none");
+              }}
+              className={cx(
+                "inline-flex h-8 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] transition-colors duration-150 active:scale-[0.97]",
+                active ? "border-line-strong bg-ink-2 text-paper" : "border-line text-muted hover:text-paper",
+              )}
             >
-              <span className="inline-block w-2 h-2 rounded-full mr-1.5" style={{ backgroundColor: m.color }} />
+              <span className="h-1.5 w-1.5 rounded-full" style={{ background: m.color }} />
               {m.label}
             </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-zinc-500">Overlay:</span>
-          <select
-            value={overlayKey}
-            onChange={(e) => setOverlayKey(e.target.value)}
-            className="bg-[#121622] border border-white/10 rounded-lg px-2.5 py-1.5 text-xs text-zinc-200"
-          >
-            <option value="none">None</option>
-            {METRICS.filter((m) => m.key !== primaryKey).map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Stats Summary */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="card-surface rounded-2xl p-4">
-          <div className="text-xs text-zinc-500">{range}d Average</div>
-          <div className="text-xl sm:text-2xl font-semibold tabular text-white mt-1">
-            {avgVal !== null ? primary.format(avgVal) : "—"}
-          </div>
-        </div>
-        <div
-          onClick={() => maxPt && onInspectDate(maxPt.date)}
-          className="card-surface rounded-2xl p-4 cursor-pointer hover:border-white/15 transition"
-        >
-          <div className="text-xs text-zinc-500">Peak ({maxPt ? fmtShortDate(maxPt.date) : "—"})</div>
-          <div className="text-xl sm:text-2xl font-semibold tabular text-emerald-300 mt-1">
-            {maxPt ? primary.format(maxPt.primary) : "—"}
-          </div>
-        </div>
-        <div
-          onClick={() => minPt && onInspectDate(minPt.date)}
-          className="card-surface rounded-2xl p-4 cursor-pointer hover:border-white/15 transition"
-        >
-          <div className="text-xs text-zinc-500">Low ({minPt ? fmtShortDate(minPt.date) : "—"})</div>
-          <div className="text-xl sm:text-2xl font-semibold tabular text-zinc-300 mt-1">
-            {minPt ? primary.format(minPt.primary) : "—"}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Chart */}
-      <div className="card-surface rounded-2xl p-5 sm:p-6">
-        {loading ? (
-          <div className="h-72 flex items-center justify-center text-sm text-zinc-500">Loading trend data...</div>
-        ) : (
-          <div className="h-80 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={chartData} margin={{ top: 10, right: overlay ? 10 : 8, left: -10, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="trendGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={primary.color} stopOpacity={0.32} />
-                    <stop offset="100%" stopColor={primary.color} stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: "#71717a", fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="left" tick={{ fill: "#71717a", fontSize: 11 }} axisLine={false} tickLine={false} />
-                {overlay && (
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    tick={{ fill: overlay.color, fontSize: 11 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                )}
-                <Tooltip
-                  content={({ active, payload }) => {
-                    if (!active || !payload?.length) return null;
-                    const row = payload[0]?.payload as (typeof chartData)[number] | undefined;
-                    if (!row) return null;
-                    return (
-                      <div className="rounded-xl bg-[#0e121b]/95 border border-white/15 px-3 py-2 text-xs shadow-xl">
-                        <div className="font-mono text-zinc-400 mb-1">{row.date}</div>
-                        <div className="flex justify-between gap-4">
-                          <span style={{ color: primary.color }}>{primary.label}</span>
-                          <span className="font-semibold tabular text-white">
-                            {row.primary !== null ? primary.format(row.primary) : "—"}
-                          </span>
-                        </div>
-                        {overlay && (
-                          <div className="flex justify-between gap-4 mt-0.5">
-                            <span style={{ color: overlay.color }}>{overlay.label}</span>
-                            <span className="font-semibold tabular text-white">
-                              {row.overlay !== null ? overlay.format(row.overlay) : "—"}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  }}
-                />
-                <Area
-                  yAxisId="left"
-                  type="monotone"
-                  dataKey="primary"
-                  stroke={primary.color}
-                  strokeWidth={2.25}
-                  fill="url(#trendGrad)"
-                  connectNulls
-                  dot={{ r: 3, fill: primary.color, strokeWidth: 0 }}
-                  activeDot={{ r: 5 }}
-                />
-                {overlay && (
-                  <Line
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="overlay"
-                    stroke={overlay.color}
-                    strokeWidth={2}
-                    strokeDasharray="4 4"
-                    connectNulls
-                    dot={{ r: 2.5, fill: overlay.color }}
-                  />
-                )}
-              </ComposedChart>
-            </ResponsiveContainer>
+      <div>
+        <LoadingBar active={pending} />
+        {error && (
+          <div className="mt-3">
+            <InlineError>{error}</InlineError>
           </div>
         )}
       </div>
 
-      {/* Body Composition History */}
-      {weights.length > 0 && (
-        <div className="card-surface rounded-2xl p-5 sm:p-6">
-          <h2 className="text-base font-semibold text-white mb-3">Body Measurements</h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {weights.slice(0, 8).map((w) => (
-              <div key={w.id} className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3.5 py-2.5">
-                <div className="text-xs text-zinc-500">{w.date}</div>
-                <div className="text-lg font-semibold tabular text-white mt-0.5">
-                  {w.value} <span className="text-xs text-zinc-400 font-normal">{w.unit}</span>
+      <div className="stale space-y-10" data-stale={pending}>
+        <Strip cols={3}>
+          <StripCell label={`${shownRange}d average`}>
+            <Figure value={avg !== null ? primary.format(avg) : "—"} unit={primary.unit || undefined} size="md" />
+          </StripCell>
+          <StripCell
+            label={<>Peak · {maxPt ? fmtShortDate(maxPt.date) : "—"}</>}
+            onClick={maxPt ? () => onInspectDate(maxPt.date) : undefined}
+            title="Inspect this day"
+          >
+            <Figure value={maxPt ? primary.format(maxPt.v) : "—"} unit={primary.unit || undefined} size="md" />
+          </StripCell>
+          <StripCell
+            label={<>Low · {minPt ? fmtShortDate(minPt.date) : "—"}</>}
+            onClick={minPt ? () => onInspectDate(minPt.date) : undefined}
+            title="Inspect this day"
+          >
+            <Figure value={minPt ? primary.format(minPt.v) : "—"} unit={primary.unit || undefined} size="md" />
+          </StripCell>
+        </Strip>
+
+        <div className="panel p-4 sm:p-6">
+          {/* Readout */}
+          <div className="mb-4 flex min-h-9 flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-[11px] tabular" aria-live="polite">
+              {hp ? (
+                <>
+                  <span className="text-paper">
+                    {fmtWeekday(hp.date)} {fmtShortDate(hp.date)}
+                  </span>
+                  <span className="flex items-center gap-1.5 text-muted">
+                    <span className="h-[2px] w-3 rounded-full" style={{ background: primary.color }} />
+                    {primary.label} <span className="text-paper">{hp.v !== null ? primary.format(hp.v) : "—"}</span> {primary.unit}
+                  </span>
+                  {overlay && ho && (
+                    <span className="flex items-center gap-1.5 text-muted">
+                      <span className="h-[2px] w-3 rounded-full" style={{ background: overlay.color }} />
+                      {overlay.label} <span className="text-paper">{ho.v !== null ? overlay.format(ho.v) : "—"}</span> {overlay.unit}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-faint">Scrub to read a day · double-click to inspect</span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {hp && (
+                <Button size="sm" variant="ghost" onClick={() => onInspectDate(hp.date)} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>
+                  Inspect
+                </Button>
+              )}
+              <label className="flex h-8 items-center gap-2 rounded-full border border-line pl-3.5 pr-1 text-[12px] text-muted">
+                Compare
+                <select
+                  value={overlayKey}
+                  onChange={(e) => setOverlayKey(e.target.value)}
+                  className="h-7 rounded-full bg-ink-2 px-2 text-[12px] text-paper outline-none"
+                >
+                  <option value="none">—</option>
+                  {METRICS.filter((m) => m.key !== primaryKey).map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <TrendChart
+            label={primary.label}
+            points={primaryPts}
+            color={primary.color}
+            height={overlay ? 220 : 280}
+            hover={hover}
+            onHover={setHover}
+            onPick={onInspectDate}
+            avg={avg}
+            showAxisDates={!overlay}
+            markExtremes={{ maxIdx: maxPt?.i ?? null, minIdx: minPt?.i ?? null }}
+          />
+
+          {overlay && (
+            <div className="rise-in mt-2 border-t border-line pt-3">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="eyebrow flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: overlay.color }} />
+                  {overlay.label} {overlay.unit && <span className="normal-case tracking-normal">· {overlay.unit}</span>}
+                </span>
+                <button
+                  onClick={() => setOverlayKey("none")}
+                  aria-label="Remove comparison"
+                  className="rounded-full p-1 text-faint transition-colors hover:text-paper"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <TrendChart
+                label={overlay.label}
+                points={overlayPts}
+                color={overlay.color}
+                height={150}
+                hover={hover}
+                onHover={setHover}
+                onPick={onInspectDate}
+              />
+            </div>
+          )}
+        </div>
+
+        {weights.length > 0 && (
+          <Section title="Body measurements" meta={`${weights.length} weigh-ins`}>
+            <div className="grid gap-8 md:grid-cols-[220px_1fr]">
+              <div>
+                <Figure value={weights[0]!.value} unit={weights[0]!.unit} />
+                <div className="mt-3">
+                  <Sparkline values={[...weights].reverse().map((w) => w.value)} color="var(--color-paper)" width={200} height={36} />
                 </div>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+              <div className="grid grid-cols-2 gap-x-8 sm:grid-cols-4">
+                {weights.slice(0, 8).map((w) => (
+                  <div key={w.id} className="flex items-baseline justify-between border-b border-line py-2.5">
+                    <span className="font-mono text-[11px] text-faint">{fmtShortDate(w.date)}</span>
+                    <span className="tabular text-[14px] text-paper">
+                      {w.value} <span className="font-mono text-[10px] text-faint">{w.unit}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Section>
+        )}
+      </div>
     </div>
   );
 }

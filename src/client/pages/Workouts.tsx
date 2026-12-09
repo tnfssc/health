@@ -1,119 +1,192 @@
-import { Download, Dumbbell, Flame, Heart, MapPin } from "lucide-react";
+import { ArrowUpRight, Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Workout } from "../../shared/types.ts";
-import { api } from "../lib/api.ts";
-import { fmtDurationSec, fmtFullDate, fmtKm, fmtNumber } from "../lib/format.ts";
+import { WorkoutsSkeleton } from "../components/Skeletons.tsx";
+import { Button, EmptyNote, InlineError, LoadingBar, PageHeader, cx } from "../components/ui.tsx";
+import { loadWorkouts, peekWorkouts } from "../lib/cache.ts";
+import { dayOfMonth, fmtDurationSec, fmtKm, fmtNumber, fmtWeekday } from "../lib/format.ts";
 
-export function Workouts({ onInspectDate }: { onInspectDate: (date: string) => void }) {
-  const [list, setList] = useState<Workout[]>([]);
+function titleCase(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function monthLabel(iso: string): string {
+  const [y, m] = iso.split("-").map(Number);
+  if (!y || !m) return iso;
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+export function Workouts({ onInspectDate, version }: { onInspectDate: (date: string) => void; version: number }) {
+  const [list, setList] = useState<Workout[] | null>(() => peekWorkouts());
   const [filter, setFilter] = useState<string>("ALL");
-  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    api
-      .workouts()
-      .then((res) => setList(res.workouts))
-      .finally(() => setLoading(false));
-  }, []);
+    let cancelled = false;
+    const cached = peekWorkouts();
+    if (cached) {
+      setList(cached);
+      return;
+    }
+    setPending(true);
+    setError(null);
+    loadWorkouts()
+      .then((w) => !cancelled && setList(w))
+      .catch((err) => !cancelled && setError(err instanceof Error ? err.message : "Could not load workouts"))
+      .finally(() => !cancelled && setPending(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [version, retry]);
 
-  const types = ["ALL", ...Array.from(new Set(list.map((w) => w.exerciseType)))];
+  if (!list) {
+    if (error)
+      return (
+        <div className="mx-auto max-w-md space-y-4 py-16">
+          <InlineError>{error}</InlineError>
+          <Button onClick={() => setRetry((r) => r + 1)}>Try again</Button>
+        </div>
+      );
+    return <WorkoutsSkeleton />;
+  }
+
+  const counts = new Map<string, number>();
+  for (const w of list) counts.set(w.exerciseType, (counts.get(w.exerciseType) ?? 0) + 1);
+  const types = ["ALL", ...[...counts.keys()].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0))];
   const filtered = filter === "ALL" ? list : list.filter((w) => w.exerciseType === filter);
 
+  const totalSec = filtered.reduce((s, w) => s + (w.durationSec ?? 0), 0);
+  const totalM = filtered.reduce((s, w) => s + (w.distanceM ?? 0), 0);
+  const totalKcal = filtered.reduce((s, w) => s + (w.caloriesKcal ?? 0), 0);
+
+  // Group by month for an editorial ledger.
+  const groups: Array<{ month: string; items: Workout[] }> = [];
+  for (const w of filtered) {
+    const key = w.date.slice(0, 7);
+    const g = groups[groups.length - 1];
+    if (g && g.month === key) g.items.push(w);
+    else groups.push({ month: key, items: [w] });
+  }
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <div className="text-xs font-mono text-emerald-400 uppercase tracking-wider">Exercise Log</div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white mt-0.5">Workouts</h1>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {types.map((t) => (
-            <button
-              key={t}
-              onClick={() => setFilter(t)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-medium cursor-pointer transition ${
-                filter === t
-                  ? "bg-emerald-500 text-zinc-950 font-semibold"
-                  : "bg-white/[0.04] text-zinc-400 hover:text-white"
-              }`}
-            >
-              {t === "ALL" ? `All (${list.length})` : t}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {loading ? (
-        <div className="py-12 text-center text-sm text-zinc-500">Loading workouts...</div>
-      ) : filtered.length === 0 ? (
-        <div className="card-surface rounded-2xl p-10 text-center text-sm text-zinc-500">
-          No workouts recorded yet.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filtered.map((w) => (
-            <div key={w.id} className="card-surface rounded-2xl p-5 flex flex-col justify-between gap-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/25 flex items-center justify-center shrink-0">
-                    <Dumbbell className="w-5 h-5 text-emerald-400" />
-                  </div>
-                  <div>
-                    <div className="font-semibold text-white">
-                      {w.displayName ?? w.exerciseType}
-                    </div>
-                    <div className="text-xs text-zinc-500">
-                      {fmtFullDate(w.date)} {w.deviceName ? `· ${w.deviceName}` : ""}
-                    </div>
-                  </div>
-                </div>
-                <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-white/[0.05] text-zinc-300">
-                  {fmtDurationSec(w.durationSec)}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                  <div className="text-zinc-500 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-emerald-400" /> Distance
-                  </div>
-                  <div className="font-semibold tabular text-white mt-0.5">{fmtKm(w.distanceM)}</div>
-                </div>
-                <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                  <div className="text-zinc-500 flex items-center gap-1">
-                    <Flame className="w-3 h-3 text-amber-400" /> Calories
-                  </div>
-                  <div className="font-semibold tabular text-white mt-0.5">
-                    {fmtNumber(w.caloriesKcal)} kcal
-                  </div>
-                </div>
-                <div className="rounded-xl bg-white/[0.03] px-3 py-2">
-                  <div className="text-zinc-500 flex items-center gap-1">
-                    <Heart className="w-3 h-3 text-rose-400" /> Avg / Max HR
-                  </div>
-                  <div className="font-semibold tabular text-white mt-0.5">
-                    {fmtNumber(w.hrAvg)} / {fmtNumber(w.hrMax)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2 border-t border-white/[0.06] text-xs">
-                <button
-                  onClick={() => onInspectDate(w.date)}
-                  className="text-emerald-400 hover:text-emerald-300 font-medium cursor-pointer"
-                >
-                  Inspect day timeline →
-                </button>
-                {w.hasGps && (
-                  <a
-                    href={`/api/workouts/${encodeURIComponent(w.externalId)}/tcx`}
-                    className="inline-flex items-center gap-1 text-zinc-400 hover:text-zinc-100"
-                  >
-                    <Download className="w-3.5 h-3.5" /> Export TCX
-                  </a>
-                )}
-              </div>
+    <div className="space-y-10">
+      <PageHeader
+        eyebrow="Exercise log"
+        title={
+          <>
+            Workouts<span className="italic text-muted">, {list.length} logged</span>
+          </>
+        }
+        aside={
+          <dl className="flex gap-8 font-mono text-[11px] text-faint">
+            <div>
+              <dt>time</dt>
+              <dd className="mt-1 tabular text-[15px] text-paper">{fmtDurationSec(totalSec)}</dd>
             </div>
+            <div>
+              <dt>distance</dt>
+              <dd className="mt-1 tabular text-[15px] text-paper">{totalM ? fmtKm(totalM) : "—"}</dd>
+            </div>
+            <div>
+              <dt>energy</dt>
+              <dd className="mt-1 tabular text-[15px] text-paper">{totalKcal ? `${fmtNumber(totalKcal)} kcal` : "—"}</dd>
+            </div>
+          </dl>
+        }
+      />
+
+      {list.length > 0 && (
+        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="tablist" aria-label="Workout type">
+          {types.map((t) => {
+            const active = filter === t;
+            return (
+              <button
+                key={t}
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(t)}
+                className={cx(
+                  "inline-flex h-8 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] transition-colors duration-150 active:scale-[0.97]",
+                  active ? "border-paper bg-paper text-ink-0" : "border-line text-muted hover:text-paper",
+                )}
+              >
+                {t === "ALL" ? "All" : titleCase(t)}
+                <span className={cx("font-mono text-[10.5px] tabular", active ? "text-ink-0/60" : "text-faint")}>
+                  {t === "ALL" ? list.length : counts.get(t)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <LoadingBar active={pending} />
+
+      {filtered.length === 0 ? (
+        <EmptyNote>No workouts recorded yet. They appear here after your wearable syncs an exercise session.</EmptyNote>
+      ) : (
+        <div className="space-y-12">
+          {groups.map((g) => (
+            <section key={g.month}>
+              <div className="eyebrow mb-3">{monthLabel(g.month)}</div>
+              <div className="divide-y divide-line border-y border-line">
+                {g.items.map((w) => (
+                  <article key={w.id} className="grid grid-cols-[44px_1fr] gap-x-4 gap-y-4 py-5 md:grid-cols-[60px_minmax(0,1fr)_auto] md:items-center">
+                    <div className="leading-none">
+                      <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">{fmtWeekday(w.date)}</div>
+                      <div className="mt-1.5 tabular text-[24px] font-light tracking-[-0.03em] text-paper">{dayOfMonth(w.date)}</div>
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h3 className="text-[15px] font-medium text-paper">{w.displayName ?? titleCase(w.exerciseType)}</h3>
+                        <span className="font-mono text-[10.5px] text-faint">
+                          {titleCase(w.exerciseType)}
+                          {w.deviceName ? ` · ${w.deviceName}` : ""}
+                        </span>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 font-mono text-[11.5px] tabular sm:grid-cols-4 md:flex md:gap-8">
+                        {(
+                          [
+                            ["Duration", fmtDurationSec(w.durationSec), null],
+                            ["Distance", w.distanceM ? fmtKm(w.distanceM) : "—", null],
+                            ["Energy", w.caloriesKcal ? `${fmtNumber(w.caloriesKcal)} kcal` : "—", null],
+                            ["Avg / max", w.hrAvg || w.hrMax ? `${fmtNumber(w.hrAvg)} / ${fmtNumber(w.hrMax)} bpm` : "—", "var(--color-hr)"],
+                          ] as const
+                        ).map(([k, v, c]) => (
+                          <div key={k}>
+                            <dt className="text-[10px] uppercase tracking-[0.08em] text-faint">{k}</dt>
+                            <dd className="mt-1 flex items-center gap-1.5 text-paper">
+                              {c && <span className="h-[2px] w-2.5 rounded-full" style={{ background: c }} />}
+                              {v}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+
+                    <div className="col-span-2 flex items-center gap-2 md:col-span-1 md:justify-end">
+                      <Button size="sm" variant="ghost" onClick={() => onInspectDate(w.date)} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>
+                        Inspect day
+                      </Button>
+                      {w.hasGps && (
+                        <a
+                          href={`/api/workouts/${encodeURIComponent(w.externalId)}/tcx`}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] text-muted transition-colors hover:bg-white/[0.04] hover:text-paper"
+                        >
+                          <Download className="h-3.5 w-3.5" /> TCX
+                        </a>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

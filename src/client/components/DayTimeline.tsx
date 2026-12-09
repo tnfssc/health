@@ -1,148 +1,314 @@
-import {
-  Area,
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  ReferenceArea,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { useMemo, useState } from "react";
 import type { IntradayBucket, Workout } from "../../shared/types.ts";
-import { fmtMinuteOfDay } from "../lib/format.ts";
+import { fmtMinuteOfDay, fmtNumber } from "../lib/format.ts";
+import { useElementWidth } from "../lib/hooks.ts";
 
-export function DayTimeline({
-  buckets,
-  workouts,
-}: {
-  buckets: IntradayBucket[];
-  workouts: Workout[];
-}) {
-  if (buckets.length === 0) {
+const GUTTER_L = 34;
+const GUTTER_R = 8;
+const WORKOUT_H = 20;
+const HR_H = 168;
+const GAP = 14;
+const STEPS_H = 46;
+const AXIS_H = 24;
+
+type Band = { id: string; name: string; sMin: number; eMin: number };
+
+function localOffsetMin(first: IntradayBucket): number {
+  const d = new Date(first.bucketTime);
+  let off = first.minuteOfDay - (d.getUTCHours() * 60 + d.getUTCMinutes());
+  if (off < -720) off += 1440;
+  if (off > 720) off -= 1440;
+  return off;
+}
+
+function niceStep(span: number, target: number): number {
+  const raw = span / Math.max(1, target);
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / mag;
+  return (n >= 5 ? 10 : n >= 2 ? 5 : n >= 1 ? 2 : 1) * mag;
+}
+
+export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; workouts: Workout[] }) {
+  const [wrapRef, width] = useElementWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null); // bucket index
+
+  const sorted = useMemo(() => [...buckets].sort((a, b) => a.minuteOfDay - b.minuteOfDay), [buckets]);
+
+  const bands: Band[] = useMemo(() => {
+    const first = sorted[0];
+    if (!first) return [];
+    const off = localOffsetMin(first);
+    return workouts.map((w) => {
+      const s = new Date(Date.parse(w.startTime) + off * 60_000);
+      const e = new Date(Date.parse(w.endTime) + off * 60_000);
+      const sMin = s.getUTCHours() * 60 + s.getUTCMinutes();
+      let eMin = e.getUTCHours() * 60 + e.getUTCMinutes();
+      if (eMin < sMin) eMin = 1440;
+      return { id: w.id, name: w.displayName ?? w.exerciseType, sMin, eMin: Math.max(sMin + 15, eMin) };
+    });
+  }, [sorted, workouts]);
+
+  if (sorted.length === 0) {
     return (
-      <div className="h-64 flex flex-col items-center justify-center text-center rounded-xl bg-white/[0.02] border border-white/[0.06] px-4">
-        <div className="text-sm text-zinc-300 font-medium">No 15-minute intraday data cached for this day</div>
-        <div className="text-xs text-zinc-500 mt-1">
-          Intraday curves are synced for the last 7–14 days. Hit Sync Wearable Now to pull recent intraday activity.
+      <div className="flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-line px-6 text-center">
+        <div className="text-[13px] text-paper">No intraday curve for this day</div>
+        <div className="mt-1.5 max-w-sm text-[12px] leading-relaxed text-faint">
+          15-minute heart rate and steps are kept for the most recent 7–14 days. Sync now to pull fresh intraday activity.
         </div>
       </div>
     );
   }
 
-  const data = buckets.map((b) => ({
-    minute: b.minuteOfDay,
-    label: fmtMinuteOfDay(b.minuteOfDay),
-    hrAvg: b.hrAvg,
-    hrRange: b.hrMin !== null && b.hrMax !== null ? [b.hrMin, b.hrMax] : null,
-    hrMin: b.hrMin,
-    hrMax: b.hrMax,
-    steps: b.steps ?? 0,
-  }));
+  const plotW = Math.max(60, width - GUTTER_L - GUTTER_R);
+  const x = (min: number) => GUTTER_L + (min / 1440) * plotW;
+  const hrTop = WORKOUT_H + 8;
+  const stepsTop = hrTop + HR_H + GAP;
+  const axisTop = stepsTop + STEPS_H;
+  const svgH = axisTop + AXIS_H;
 
-  // Map workouts to minute-of-day bands for shaded overlay
-  const workoutBands = workouts
-    .map((w) => {
-      const firstBucket = buckets[0];
-      if (!firstBucket) return null;
-      // Estimate local offset from first bucket
-      const bucketUtcMin =
-        new Date(firstBucket.bucketTime).getUTCHours() * 60 +
-        new Date(firstBucket.bucketTime).getUTCMinutes();
-      let offsetMin = firstBucket.minuteOfDay - bucketUtcMin;
-      if (offsetMin < -720) offsetMin += 1440;
-      if (offsetMin > 720) offsetMin -= 1440;
+  const hrVals = sorted.flatMap((b) => [b.hrMin ?? b.hrAvg, b.hrMax ?? b.hrAvg]).filter((v): v is number => v !== null);
+  const lo = hrVals.length ? Math.min(...hrVals) : 50;
+  const hi = hrVals.length ? Math.max(...hrVals) : 120;
+  const step = niceStep(hi - lo || 20, 3);
+  const yMin = Math.floor((lo - 4) / step) * step;
+  const yMax = Math.ceil((hi + 4) / step) * step;
+  const y = (v: number) => hrTop + (1 - (v - yMin) / (yMax - yMin || 1)) * HR_H;
+  const yTicks: number[] = [];
+  for (let t = yMin; t <= yMax + 0.001; t += step) yTicks.push(t);
 
-      const s = new Date(Date.parse(w.startTime) + offsetMin * 60_000);
-      const e = new Date(Date.parse(w.endTime) + offsetMin * 60_000);
-      const sMin = s.getUTCHours() * 60 + s.getUTCMinutes();
-      const eMin = e.getUTCHours() * 60 + e.getUTCMinutes();
-      return { id: w.id, name: w.displayName ?? w.exerciseType, sMin, eMin: Math.max(sMin + 15, eMin) };
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null);
+  const maxSteps = Math.max(1, ...sorted.map((b) => b.steps ?? 0));
+  const barW = Math.max(1, (15 / 1440) * plotW - 1.5);
+
+  // Break line at gaps > 30 min or nulls.
+  const segments: Array<Array<IntradayBucket>> = [];
+  let cur: IntradayBucket[] = [];
+  sorted.forEach((b, i) => {
+    const prev = sorted[i - 1];
+    if (b.hrAvg === null || (prev && b.minuteOfDay - prev.minuteOfDay > 30)) {
+      if (cur.length) segments.push(cur);
+      cur = [];
+    }
+    if (b.hrAvg !== null) cur.push(b);
+  });
+  if (cur.length) segments.push(cur);
+
+  const linePath = (seg: IntradayBucket[]) =>
+    seg.map((b, i) => `${i ? "L" : "M"}${x(b.minuteOfDay + 7.5).toFixed(1)},${y(b.hrAvg!).toFixed(1)}`).join("");
+  const rangePath = (seg: IntradayBucket[]) => {
+    const top = seg.map((b, i) => `${i ? "L" : "M"}${x(b.minuteOfDay + 7.5).toFixed(1)},${y(b.hrMax ?? b.hrAvg!).toFixed(1)}`).join("");
+    const bot = [...seg].reverse().map((b) => `L${x(b.minuteOfDay + 7.5).toFixed(1)},${y(b.hrMin ?? b.hrAvg!).toFixed(1)}`).join("");
+    return `${top}${bot}Z`;
+  };
+
+  const xTickEvery = plotW < 420 ? 360 : 180;
+  const xTicks: number[] = [];
+  for (let m = 0; m <= 1440; m += xTickEvery) xTicks.push(m);
+
+  const peak = sorted.reduce<IntradayBucket | null>((a, b) => ((b.hrMax ?? b.hrAvg ?? -1) > (a?.hrMax ?? a?.hrAvg ?? -1) ? b : a), null);
+  const stepTotal = sorted.reduce((s, b) => s + (b.steps ?? 0), 0);
+
+  const hb = hover !== null ? sorted[hover] : null;
+  const hbBand = hb ? bands.find((w) => hb.minuteOfDay + 7.5 >= w.sMin && hb.minuteOfDay < w.eMin) : null;
+
+  const onMove = (clientX: number, el: Element) => {
+    const r = el.getBoundingClientRect();
+    const min = ((clientX - r.left - GUTTER_L) / plotW) * 1440;
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < sorted.length; i++) {
+      const d = Math.abs(sorted[i]!.minuteOfDay + 7.5 - min);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    setHover(bestD <= 30 ? best : null);
+  };
 
   return (
-    <div className="h-72 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
+    <div className="space-y-4">
+      {/* Readout */}
+      <div className="flex min-h-7 flex-wrap items-center gap-x-5 gap-y-1.5 font-mono text-[11px] tabular" aria-live="polite">
+        {hb ? (
+          <>
+            <span className="text-paper">
+              {fmtMinuteOfDay(hb.minuteOfDay)}–{fmtMinuteOfDay(Math.min(1439, hb.minuteOfDay + 15))}
+            </span>
+            <span className="flex items-center gap-1.5 text-muted">
+              <span className="h-[2px] w-3 rounded-full bg-hr" />
+              <span className="text-paper">{hb.hrAvg !== null ? Math.round(hb.hrAvg) : "—"}</span> bpm
+              {hb.hrMin !== null && hb.hrMax !== null && (
+                <span className="text-faint">
+                  ({hb.hrMin}–{hb.hrMax})
+                </span>
+              )}
+            </span>
+            <span className="flex items-center gap-1.5 text-muted">
+              <span className="h-2 w-2 rounded-[2px] bg-paper/40" />
+              <span className="text-paper">{fmtNumber(hb.steps ?? 0)}</span> steps
+            </span>
+            {hbBand && (
+              <span className="flex items-center gap-1.5 text-signal">
+                <span className="hatch h-2.5 w-3 rounded-[2px] border border-signal/50" />
+                {hbBand.name}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="text-faint">Scrub the day</span>
+            {peak && (
+              <span className="text-muted">
+                Peak <span className="text-paper">{peak.hrMax ?? Math.round(peak.hrAvg ?? 0)}</span> bpm at{" "}
+                <span className="text-paper">{fmtMinuteOfDay(peak.minuteOfDay)}</span>
+              </span>
+            )}
+            <span className="text-muted">
+              <span className="text-paper">{fmtNumber(stepTotal)}</span> steps logged
+            </span>
+          </>
+        )}
+      </div>
+
+      <div ref={wrapRef} className="w-full select-none">
+        <svg
+          width={width}
+          height={svgH}
+          viewBox={`0 0 ${width} ${svgH}`}
+          className="block touch-pan-y"
+          role="img"
+          aria-label="24-hour heart rate, steps and workouts"
+          onPointerMove={(e) => onMove(e.clientX, e.currentTarget)}
+          onPointerDown={(e) => onMove(e.clientX, e.currentTarget)}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") setHover(null);
+          }}
+        >
           <defs>
-            <linearGradient id="hrFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#fb7185" stopOpacity={0.32} />
-              <stop offset="100%" stopColor="#fb7185" stopOpacity={0.02} />
+            <pattern id="wk-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <line x1="0" y1="0" x2="0" y2="5" stroke="var(--color-signal)" strokeOpacity="0.35" strokeWidth="1" />
+            </pattern>
+            <linearGradient id="hr-range" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--color-hr)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--color-hr)" stopOpacity="0.08" />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="rgba(255,255,255,0.05)" vertical={false} />
-          <XAxis
-            dataKey="minute"
-            type="number"
-            domain={[0, 1425]}
-            ticks={[0, 180, 360, 540, 720, 900, 1080, 1260, 1425]}
-            tickFormatter={(m: number) => fmtMinuteOfDay(m)}
-            tick={{ fill: "#71717a", fontSize: 11 }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <YAxis
-            yAxisId="hr"
-            domain={["dataMin - 8", "dataMax + 10"]}
-            tick={{ fill: "#71717a", fontSize: 11 }}
-            axisLine={false}
-            tickLine={false}
-          />
-          <YAxis yAxisId="steps" orientation="right" hide domain={[0, "dataMax * 2.5"]} />
 
-          {workoutBands.map((b) => (
-            <ReferenceArea
-              key={b.id}
-              yAxisId="hr"
-              x1={b.sMin}
-              x2={b.eMin}
-              fill="#34d399"
-              fillOpacity={0.14}
-              stroke="#34d399"
-              strokeOpacity={0.35}
-            />
+          {/* Night shading 00–06 */}
+          <rect x={x(0)} y={hrTop} width={x(360) - x(0)} height={axisTop - hrTop} fill="rgb(236 232 223 / 0.018)" />
+
+          {/* Workout windows: hatched lane on top + faint column through the plot */}
+          {bands.map((b) => {
+            const bx = x(b.sMin);
+            const bw = Math.max(3, x(b.eMin) - bx);
+            return (
+              <g key={b.id}>
+                <rect x={bx} y={hrTop} width={bw} height={axisTop - hrTop} fill="var(--color-signal)" opacity={0.045} />
+                <rect x={bx} y={2} width={bw} height={WORKOUT_H - 4} rx={3} fill="url(#wk-hatch)" stroke="var(--color-signal)" strokeOpacity={0.55} />
+                {bw > 54 && (
+                  <text x={bx + 6} y={WORKOUT_H / 2 + 0.5} dominantBaseline="central" fontSize={10} fill="var(--color-paper)" className="font-sans">
+                    {b.name.length > bw / 6 ? `${b.name.slice(0, Math.floor(bw / 6.2))}…` : b.name}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+
+          {/* HR grid */}
+          {yTicks.map((t) => (
+            <g key={t}>
+              <line x1={GUTTER_L} x2={GUTTER_L + plotW} y1={y(t)} y2={y(t)} stroke="rgb(236 232 223 / 0.055)" />
+              <text x={GUTTER_L - 8} y={y(t)} textAnchor="end" dominantBaseline="central" fontSize={10} className="font-mono" fill="var(--color-faint)">
+                {t}
+              </text>
+            </g>
           ))}
 
-          <Tooltip
-            content={({ active, payload }) => {
-              if (!active || !payload?.length) return null;
-              const row = payload[0]?.payload as (typeof data)[number] | undefined;
-              if (!row) return null;
-              return (
-                <div className="rounded-xl bg-[#0e121b]/95 border border-white/15 px-3 py-2 text-xs shadow-xl backdrop-blur">
-                  <div className="font-mono text-zinc-400 mb-1">{row.label} (15m window)</div>
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-rose-300">Heart Rate</span>
-                    <span className="font-semibold tabular text-white">
-                      {row.hrAvg !== null ? `${Math.round(row.hrAvg)} bpm` : "—"}
-                      {row.hrMin !== null && row.hrMax !== null ? (
-                        <span className="text-zinc-400 font-normal"> ({row.hrMin}–{row.hrMax})</span>
-                      ) : null}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-4 mt-0.5">
-                    <span className="text-emerald-300">Steps</span>
-                    <span className="font-semibold tabular text-white">{row.steps.toLocaleString()}</span>
-                  </div>
-                </div>
-              );
-            }}
-          />
+          {/* HR range + avg */}
+          {segments.map((seg, i) => (
+            <g key={i}>
+              {seg.length > 1 && <path d={rangePath(seg)} fill="url(#hr-range)" />}
+              <path d={linePath(seg)} fill="none" stroke="var(--color-hr)" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
+            </g>
+          ))}
 
-          <Bar yAxisId="steps" dataKey="steps" fill="#10b981" fillOpacity={0.32} radius={[3, 3, 0, 0]} barSize={7} />
-          <Area
-            yAxisId="hr"
-            type="monotone"
-            dataKey="hrAvg"
-            stroke="#fb7185"
-            strokeWidth={2}
-            fill="url(#hrFill)"
-            dot={false}
-            connectNulls
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
+          {/* Steps lane */}
+          <line x1={GUTTER_L} x2={GUTTER_L + plotW} y1={axisTop} y2={axisTop} stroke="rgb(236 232 223 / 0.12)" />
+          <text x={GUTTER_L - 8} y={stepsTop + 6} textAnchor="end" fontSize={9} className="font-mono" letterSpacing="0.06em" fill="var(--color-faint)">
+            STEP
+          </text>
+          {sorted.map((b, i) => {
+            const v = b.steps ?? 0;
+            if (v <= 0) return null;
+            const h = Math.max(1.5, Math.sqrt(v / maxSteps) * (STEPS_H - 4));
+            return (
+              <rect
+                key={b.minuteOfDay}
+                x={x(b.minuteOfDay) + 0.75}
+                y={axisTop - h}
+                width={barW}
+                height={h}
+                rx={Math.min(1.5, barW / 2)}
+                fill="var(--color-paper)"
+                opacity={hover === i ? 0.85 : hover !== null ? 0.22 : 0.36}
+              />
+            );
+          })}
+
+          {/* X axis */}
+          {xTicks.map((m) => (
+            <text
+              key={m}
+              x={x(m)}
+              y={axisTop + 16}
+              textAnchor={m === 0 ? "start" : m === 1440 ? "end" : "middle"}
+              fontSize={10}
+              className="font-mono"
+              fill="var(--color-faint)"
+            >
+              {String(Math.floor(m / 60) % 24 === 0 && m === 1440 ? 24 : Math.floor(m / 60)).padStart(2, "0")}
+            </text>
+          ))}
+
+          {/* Cursor */}
+          {hb && (
+            <g pointerEvents="none">
+              <line
+                x1={x(hb.minuteOfDay + 7.5)}
+                x2={x(hb.minuteOfDay + 7.5)}
+                y1={hrTop - 2}
+                y2={axisTop}
+                stroke="var(--color-paper)"
+                strokeOpacity={0.7}
+                strokeWidth={1}
+              />
+              {hb.hrAvg !== null && (
+                <>
+                  <circle cx={x(hb.minuteOfDay + 7.5)} cy={y(hb.hrAvg)} r={6} fill="var(--color-ink-1)" />
+                  <circle cx={x(hb.minuteOfDay + 7.5)} cy={y(hb.hrAvg)} r={3.5} fill="var(--color-hr)" />
+                </>
+              )}
+            </g>
+          )}
+        </svg>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[10.5px] text-faint">
+        <span className="flex items-center gap-1.5">
+          <span className="h-[2px] w-3.5 rounded-full bg-hr" /> Heart rate · avg
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-3.5 rounded-[2px] bg-hr/25" /> min–max
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-[2px] bg-paper/40" /> Steps / 15 min
+        </span>
+        {bands.length > 0 && (
+          <span className="flex items-center gap-1.5">
+            <span className="hatch h-2.5 w-3.5 rounded-[2px] border border-signal/50" /> Workout
+          </span>
+        )}
+      </div>
     </div>
   );
 }

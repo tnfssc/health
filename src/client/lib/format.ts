@@ -65,3 +65,47 @@ export function fmtMinuteOfDay(min: number): string {
   const m = min % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
+
+export function fmtWeekday(iso: string, style: "short" | "long" = "short"): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });
+}
+
+/** "9 December" — editorial date without weekday/year. */
+export function fmtDayMonth(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  const month = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  return `${d} ${month}`;
+}
+
+export function fmtYear(iso: string): string {
+  return iso.slice(0, 4);
+}
+
+export function dayOfMonth(iso: string): string {
+  return String(Number(iso.slice(8, 10)));
+}
+
+export function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h < 5) return "Still up";
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
+}
+
+export function fmtSigned(v: number, digits = 1): string {
+  const s = Math.abs(v) < 10 && digits > 0 ? Math.abs(v).toFixed(digits) : Math.round(Math.abs(v)).toLocaleString("en-US");
+  return `${v >= 0 ? "+" : "−"}${s}`;
+}
+
+/** Most recent non-null value of a field across days (input in chronological order). */
+export function lastValue<T>(rows: T[], pick: (r: T) => number | null | undefined): number | null {
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const v = pick(rows[i]!);
+    if (v !== null && v !== undefined && Number.isFinite(v)) return v;
+  }
+  return null;
+}

@@ -1,203 +1,315 @@
-import { useState } from "react";
-import type { SleepSession, SleepStage } from "../../shared/types.ts";
+import { useMemo, useState } from "react";
+import type { SleepSession } from "../../shared/types.ts";
 import { fmtClockFromOffset, fmtDurationMins } from "../lib/format.ts";
+import { useElementWidth } from "../lib/hooks.ts";
+import { cx } from "./ui.tsx";
 
-const STAGE_STYLE: Record<
-  string,
-  { label: string; color: string; row: number; badge: string }
-> = {
-  AWAKE: { label: "Awake", color: "#fb7185", row: 0, badge: "bg-rose-500/15 text-rose-300 border-rose-500/30" },
-  REM: { label: "REM", color: "#38bdf8", row: 1, badge: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  LIGHT: { label: "Light", color: "#818cf8", row: 2, badge: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30" },
-  DEEP: { label: "Deep", color: "#34d399", row: 3, badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
+type StageKey = "AWAKE" | "REM" | "LIGHT" | "DEEP";
+
+export const STAGES: Record<StageKey, { label: string; color: string; row: number }> = {
+  AWAKE: { label: "Awake", color: "var(--color-awake)", row: 0 },
+  REM: { label: "REM", color: "var(--color-rem)", row: 1 },
+  LIGHT: { label: "Light", color: "var(--color-light)", row: 2 },
+  DEEP: { label: "Deep", color: "var(--color-deep)", row: 3 },
 };
+const ORDER: StageKey[] = ["AWAKE", "REM", "LIGHT", "DEEP"];
 
-export function SleepHypnogram({ session }: { session: SleepSession }) {
-  const [hovered, setHovered] = useState<SleepStage | null>(null);
+function normStage(s: string): StageKey {
+  const u = s.toUpperCase();
+  if (u === "AWAKE" || u === "WAKE" || u === "RESTLESS") return "AWAKE";
+  if (u === "REM") return "REM";
+  if (u === "DEEP") return "DEEP";
+  return "LIGHT";
+}
+
+type Seg = { key: StageKey; s: number; e: number };
+
+const GUTTER = 52; // left label column (px)
+const LANE_H = 30;
+const LANE_GAP = 6;
+const TOP = 6;
+const AXIS_H = 26;
+
+export function SleepHypnogram({ session, vtHero }: { session: SleepSession; vtHero?: boolean }) {
+  const [wrapRef, width] = useElementWidth<HTMLDivElement>();
+  const [cursor, setCursor] = useState<number | null>(null); // ms
+  const [focus, setFocus] = useState<StageKey | null>(null);
+
   const startMs = Date.parse(session.startTime);
   const endMs = Date.parse(session.endTime);
-  const totalMs = Math.max(1, endMs - startMs);
+  const total = Math.max(1, endMs - startMs);
+  const off = session.utcOffsetSec;
+  const clock = (ms: number) => fmtClockFromOffset(new Date(ms).toISOString(), off);
 
-  const stages = session.stages;
+  const segs: Seg[] = useMemo(
+    () =>
+      session.stages
+        .map((st) => ({
+          key: normStage(st.stage),
+          s: Math.max(startMs, Date.parse(st.startTime)),
+          e: Math.min(endMs, Date.parse(st.endTime)),
+        }))
+        .filter((x) => Number.isFinite(x.s) && Number.isFinite(x.e) && x.e > x.s)
+        .sort((a, b) => a.s - b.s),
+    [session.stages, startMs, endMs],
+  );
+
+  const plotW = Math.max(40, width - GUTTER);
+  const plotH = TOP + 4 * LANE_H + 3 * LANE_GAP;
+  const svgH = plotH + AXIS_H;
+  const xOf = (ms: number) => GUTTER + ((ms - startMs) / total) * plotW;
+  const laneY = (row: number) => TOP + row * (LANE_H + LANE_GAP);
+
+  const activeSeg = cursor !== null ? segs.find((g) => cursor >= g.s && cursor < g.e) ?? null : null;
+  const highlight: StageKey | null = activeSeg?.key ?? focus;
+
+  // Hour ticks: every hour, thinned on narrow widths.
+  const ticks = useMemo(() => {
+    const hourMs = 3_600_000;
+    const firstLocal = Math.ceil((startMs + off * 1000) / hourMs) * hourMs - off * 1000;
+    const out: number[] = [];
+    for (let t = firstLocal; t <= endMs; t += hourMs) out.push(t);
+    const step = plotW / Math.max(1, out.length) < 46 ? 2 : 1;
+    return out.filter((_, i) => i % step === 0);
+  }, [startMs, endMs, off, plotW]);
+
   const eff =
-    session.minutesAsleep && session.minutesInBed
-      ? Math.round((session.minutesAsleep / session.minutesInBed) * 100)
-      : null;
+    session.minutesAsleep && session.minutesInBed ? Math.round((session.minutesAsleep / session.minutesInBed) * 100) : null;
 
-  const rowHeight = 28;
-  const rowGap = 10;
-  const topPad = 12;
-  const svgHeight = topPad + 4 * rowHeight + 3 * rowGap + 24;
+  const totals: Record<StageKey, number | null> = {
+    DEEP: session.deepMinutes,
+    REM: session.remMinutes,
+    LIGHT: session.lightMinutes,
+    AWAKE: session.awakeMinutes,
+  };
+  const totalMins = Math.max(1, ORDER.reduce((s, k) => s + (totals[k] ?? 0), 0) || session.minutesInBed || 1);
 
-  // Compute 5 evenly spaced time ticks
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => ({
-    pct: f * 100,
-    label: fmtClockFromOffset(new Date(startMs + totalMs * f).toISOString(), session.utcOffsetSec),
-  }));
+  const scrubAt = (clientX: number, el: Element) => {
+    const r = el.getBoundingClientRect();
+    const px = clientX - r.left - GUTTER;
+    const f = Math.min(1, Math.max(0, px / plotW));
+    setCursor(startMs + f * total);
+  };
+
+  const stepFocus = (dir: 1 | -1) => {
+    if (segs.length === 0) return;
+    const ref = activeSeg?.s ?? cursor ?? (dir === 1 ? startMs - 1 : endMs + 1);
+    let idx = -1;
+    if (dir === 1) idx = segs.findIndex((g) => g.s > ref);
+    else for (let i = segs.length - 1; i >= 0; i--) if (segs[i]!.s < ref) { idx = i; break; }
+    const g = segs[idx === -1 ? (dir === 1 ? segs.length - 1 : 0) : idx]!;
+    setCursor(g.s + (g.e - g.s) / 2);
+  };
+
+  // Step-line path (classic hypnogram trace) through lane centres.
+  const trace = segs
+    .map((g, i) => {
+      const y = laneY(STAGES[g.key].row) + LANE_H / 2;
+      return `${i === 0 ? "M" : "L"}${xOf(g.s).toFixed(1)},${y}H${xOf(g.e).toFixed(1)}`;
+    })
+    .join("");
 
   return (
-    <div className="space-y-4">
-      {/* Header stats */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
-          <span className="text-2xl font-semibold tabular text-white">
+    <div className="space-y-5">
+      {/* Masthead */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="flex items-baseline gap-4">
+          <span className="tabular text-[38px] font-light leading-none tracking-[-0.035em] text-paper">
             {fmtDurationMins(session.minutesAsleep)}
           </span>
-          <span className="text-xs text-zinc-400 tabular">
-            {fmtClockFromOffset(session.startTime, session.utcOffsetSec)} →{" "}
-            {fmtClockFromOffset(session.endTime, session.utcOffsetSec)}
-          </span>
-          {eff !== null && (
-            <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/25 tabular">
-              {eff}% efficiency
+          <div className="flex flex-col gap-1 font-mono text-[11px] tabular text-muted">
+            <span>
+              {clock(startMs)} <span className="text-faint">→</span> {clock(endMs)}
             </span>
-          )}
+            <span className="text-faint">
+              {eff !== null ? `${eff}% efficient` : "asleep"}
+              {session.deviceName ? ` · ${session.deviceName}` : ""}
+            </span>
+          </div>
         </div>
 
-        {/* Hovered stage detail pill */}
-        <div className="min-h-[26px] flex items-center">
-          {hovered ? (
-            <div className="text-xs flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10 tabular">
-              <span
-                className="w-2 h-2 rounded-full"
-                style={{ backgroundColor: STAGE_STYLE[hovered.stage]?.color ?? "#a1a1aa" }}
-              />
-              <span className="font-medium text-white">
-                {STAGE_STYLE[hovered.stage]?.label ?? hovered.stage}
+        {/* Readout — fixed height so scrubbing never shifts layout */}
+        <div className="flex h-7 min-w-0 items-center font-mono text-[11px] tabular" aria-live="polite">
+          {activeSeg ? (
+            <span className="flex items-center gap-2 rounded-full border border-line-strong bg-ink-2 px-3 py-1.5 text-paper">
+              <span className="h-2 w-2 rounded-[2px]" style={{ background: STAGES[activeSeg.key].color }} />
+              <span className="font-sans text-[12px] font-medium">{STAGES[activeSeg.key].label}</span>
+              <span className="text-muted">
+                {clock(activeSeg.s)}–{clock(activeSeg.e)}
               </span>
-              <span className="text-zinc-400">
-                {fmtClockFromOffset(hovered.startTime, session.utcOffsetSec)} –{" "}
-                {fmtClockFromOffset(hovered.endTime, session.utcOffsetSec)}
-              </span>
-              <span className="text-zinc-300 font-medium">
-                ({Math.max(1, Math.round((Date.parse(hovered.endTime) - Date.parse(hovered.startTime)) / 60000))}m)
-              </span>
-            </div>
+              <span>{Math.max(1, Math.round((activeSeg.e - activeSeg.s) / 60000))}m</span>
+            </span>
           ) : (
-            <span className="text-xs text-zinc-500">Hover or tap any block to inspect exact interval</span>
+            <span className="text-faint">{segs.length ? "Scrub the night to inspect each stage" : ""}</span>
           )}
         </div>
       </div>
 
-      {/* Hypnogram SVG */}
-      {stages.length > 0 ? (
-        <div className="relative select-none">
-          <div className="flex gap-3">
-            <div className="flex flex-col justify-between py-3 text-[11px] text-zinc-500 font-medium w-11 shrink-0" style={{ height: svgHeight - 24 }}>
-              <span>Awake</span>
-              <span>REM</span>
-              <span>Light</span>
-              <span>Deep</span>
-            </div>
-            <div className="flex-1 min-w-0">
-              <svg viewBox={`0 0 1000 ${svgHeight}`} className="w-full h-auto overflow-visible" preserveAspectRatio="none">
-                {/* Horizontal guide bands */}
-                {[0, 1, 2, 3].map((row) => (
-                  <rect
-                    key={row}
+      {/* Plot */}
+      <div ref={wrapRef} className={cx("relative w-full select-none", vtHero && "vt-sleep-hero")} style={vtHero ? { viewTransitionName: "sleep-hero" } : undefined}>
+        {segs.length > 0 ? (
+          <svg
+            width={width}
+            height={svgH}
+            viewBox={`0 0 ${width} ${svgH}`}
+            role="img"
+            aria-label={`Sleep hypnogram ${clock(startMs)} to ${clock(endMs)}`}
+            tabIndex={0}
+            className="block touch-pan-y outline-none"
+            onPointerMove={(e) => scrubAt(e.clientX, e.currentTarget)}
+            onPointerDown={(e) => scrubAt(e.clientX, e.currentTarget)}
+            onPointerLeave={(e) => {
+              if (e.pointerType === "mouse") setCursor(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowRight") {
+                e.preventDefault();
+                stepFocus(1);
+              } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                stepFocus(-1);
+              } else if (e.key === "Escape") setCursor(null);
+            }}
+            onBlur={() => setCursor(null)}
+          >
+            {/* Lanes */}
+            {ORDER.map((k) => {
+              const y = laneY(STAGES[k].row);
+              const dim = highlight && highlight !== k;
+              return (
+                <g key={k}>
+                  <rect x={GUTTER} y={y} width={plotW} height={LANE_H} rx={5} fill="rgb(236 232 223 / 0.022)" />
+                  <text
                     x={0}
-                    y={topPad + row * (rowHeight + rowGap)}
-                    width={1000}
-                    height={rowHeight}
-                    rx={6}
-                    fill="rgba(255,255,255,0.025)"
-                  />
-                ))}
+                    y={y + LANE_H / 2}
+                    dominantBaseline="central"
+                    className="font-mono"
+                    fontSize={10}
+                    letterSpacing="0.08em"
+                    fill={dim ? "var(--color-faint)" : "var(--color-muted)"}
+                  >
+                    {STAGES[k].label.toUpperCase()}
+                  </text>
+                </g>
+              );
+            })}
 
-                {/* Connecting transitions */}
-                {stages.slice(0, -1).map((st, idx) => {
-                  const next = stages[idx + 1]!;
-                  const x = ((Date.parse(st.endTime) - startMs) / totalMs) * 1000;
-                  const r1 = STAGE_STYLE[st.stage]?.row ?? 2;
-                  const r2 = STAGE_STYLE[next.stage]?.row ?? 2;
-                  const y1 = topPad + r1 * (rowHeight + rowGap) + rowHeight / 2;
-                  const y2 = topPad + r2 * (rowHeight + rowGap) + rowHeight / 2;
-                  return (
-                    <line
-                      key={`t-${idx}`}
-                      x1={x}
-                      x2={x}
-                      y1={y1}
-                      y2={y2}
-                      stroke="rgba(255,255,255,0.16)"
-                      strokeWidth={1.2}
-                    />
-                  );
-                })}
+            {/* Hour grid */}
+            {ticks.map((t) => (
+              <line key={t} x1={xOf(t)} x2={xOf(t)} y1={TOP} y2={plotH} stroke="rgb(236 232 223 / 0.05)" />
+            ))}
 
-                {/* Stage blocks */}
-                {stages.map((st, idx) => {
-                  const s = Math.max(startMs, Date.parse(st.startTime));
-                  const e = Math.min(endMs, Date.parse(st.endTime));
-                  const x = ((s - startMs) / totalMs) * 1000;
-                  const w = Math.max(3, ((e - s) / totalMs) * 1000);
-                  const style = STAGE_STYLE[st.stage] ?? STAGE_STYLE["LIGHT"]!;
-                  const y = topPad + style.row * (rowHeight + rowGap);
-                  const isActive = hovered === st;
-                  return (
-                    <rect
-                      key={idx}
-                      x={x}
-                      y={y + 2}
-                      width={w}
-                      height={rowHeight - 4}
-                      rx={4}
-                      fill={style.color}
-                      fillOpacity={hovered && !isActive ? 0.45 : 0.92}
-                      stroke={isActive ? "#ffffff" : "none"}
-                      strokeWidth={isActive ? 2 : 0}
-                      className="cursor-pointer transition-opacity"
-                      onMouseEnter={() => setHovered(st)}
-                      onMouseLeave={() => setHovered(null)}
-                      onClick={() => setHovered(isActive ? null : st)}
-                    />
-                  );
-                })}
-              </svg>
+            {/* Trace */}
+            <path d={trace} fill="none" stroke="rgb(236 232 223 / 0.22)" strokeWidth={1} strokeLinejoin="round" />
 
-              {/* Time axis */}
-              <div className="flex justify-between text-[11px] text-zinc-500 tabular mt-1">
-                {ticks.map((t, i) => (
-                  <span key={i}>{t.label}</span>
-                ))}
-              </div>
-            </div>
+            {/* Stage blocks */}
+            {segs.map((g, i) => {
+              const st = STAGES[g.key];
+              const x = xOf(g.s);
+              const w = Math.max(1.5, xOf(g.e) - x - 1);
+              const isActive = activeSeg === g;
+              const dim = highlight !== null && highlight !== g.key;
+              return (
+                <rect
+                  key={i}
+                  x={x}
+                  y={laneY(st.row) + 4}
+                  width={w}
+                  height={LANE_H - 8}
+                  rx={Math.min(3, w / 2)}
+                  fill={st.color}
+                  opacity={dim ? 0.28 : isActive ? 1 : 0.9}
+                  stroke={isActive ? "var(--color-paper)" : "none"}
+                  strokeWidth={isActive ? 1.25 : 0}
+                  style={{ transition: "opacity 160ms ease" }}
+                />
+              );
+            })}
+
+            {/* Time axis */}
+            {ticks.map((t) => (
+              <text
+                key={`l-${t}`}
+                x={xOf(t)}
+                y={plotH + 17}
+                textAnchor="middle"
+                fontSize={10}
+                className="font-mono"
+                fill="var(--color-faint)"
+              >
+                {clock(t).slice(0, 2)}
+              </text>
+            ))}
+
+            {/* Cursor */}
+            {cursor !== null && (
+              <g pointerEvents="none">
+                <line x1={xOf(cursor)} x2={xOf(cursor)} y1={TOP - 4} y2={plotH + 3} stroke="var(--color-paper)" strokeWidth={1} />
+                <rect x={xOf(cursor) - 22} y={plotH + 5} width={44} height={17} rx={8.5} fill="var(--color-paper)" />
+                <text x={xOf(cursor)} y={plotH + 16.5} textAnchor="middle" fontSize={10} className="font-mono" fill="var(--color-ink-0)">
+                  {clock(cursor)}
+                </text>
+              </g>
+            )}
+          </svg>
+        ) : (
+          <div className="rounded-xl border border-dashed border-line px-4 py-8 text-center text-[13px] text-faint">
+            This night was recorded as a summary — no minute-level stage intervals.
           </div>
-        </div>
-      ) : (
-        <div className="text-xs text-zinc-500 py-4 text-center bg-white/[0.02] rounded-xl border border-white/[0.05]">
-          Summary recorded without minute-level stage intervals.
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Stage summary pills */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
-        {(
-          [
-            ["DEEP", session.deepMinutes],
-            ["REM", session.remMinutes],
-            ["LIGHT", session.lightMinutes],
-            ["AWAKE", session.awakeMinutes],
-          ] as const
-        ).map(([key, mins]) => {
-          const st = STAGE_STYLE[key]!;
-          const total = Math.max(1, session.minutesInBed ?? session.minutesAsleep ?? 1);
-          const pct = mins !== null && mins !== undefined ? Math.round((mins / total) * 100) : null;
-          return (
-            <div key={key} className="rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
-              <div className="flex items-center justify-between text-xs text-zinc-400">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: st.color }} />
-                  {st.label}
+      {/* Composition: one stacked bar + legend that doubles as a stage filter */}
+      <div className="space-y-3">
+        <div className="flex h-1.5 w-full gap-[2px] overflow-hidden rounded-full">
+          {(["DEEP", "LIGHT", "REM", "AWAKE"] as StageKey[]).map((k) => {
+            const m = totals[k] ?? 0;
+            if (m <= 0) return null;
+            return (
+              <div
+                key={k}
+                className="h-full first:rounded-l-full last:rounded-r-full"
+                style={{
+                  width: `${(m / totalMins) * 100}%`,
+                  background: STAGES[k].color,
+                  opacity: highlight && highlight !== k ? 0.3 : 1,
+                  transition: "opacity 160ms ease",
+                }}
+              />
+            );
+          })}
+        </div>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+          {(["DEEP", "LIGHT", "REM", "AWAKE"] as StageKey[]).map((k) => {
+            const m = totals[k];
+            const pct = m !== null && m !== undefined ? Math.round((m / totalMins) * 100) : null;
+            return (
+              <button
+                key={k}
+                type="button"
+                onMouseEnter={() => setFocus(k)}
+                onMouseLeave={() => setFocus(null)}
+                onFocus={() => setFocus(k)}
+                onBlur={() => setFocus(null)}
+                onClick={() => setFocus((f) => (f === k ? null : k))}
+                aria-pressed={focus === k}
+                className={cx(
+                  "flex items-baseline justify-between gap-2 rounded-md py-1 text-left transition-opacity",
+                  highlight && highlight !== k && "opacity-45",
+                )}
+              >
+                <span className="flex items-center gap-2 text-[12px] text-muted">
+                  <span className="h-2 w-2 rounded-[2px]" style={{ background: STAGES[k].color }} />
+                  {STAGES[k].label}
                 </span>
-                {pct !== null && <span className="tabular text-zinc-500">{pct}%</span>}
-              </div>
-              <div className="text-sm font-semibold tabular text-zinc-100 mt-0.5">
-                {fmtDurationMins(mins)}
-              </div>
-            </div>
-          );
-        })}
+                <span className="font-mono text-[12px] tabular text-paper">
+                  {fmtDurationMins(m)}
+                  <span className="ml-1.5 text-faint">{pct !== null ? `${pct}%` : ""}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

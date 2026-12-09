@@ -1,8 +1,11 @@
-import { Check, Copy, KeyRound, Play, Plus, Terminal, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CornerDownLeft, Plus } from "lucide-react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { ApiKeySummary, OAuthSessionSummary } from "../../shared/types.ts";
+import { ListRowsSkeleton } from "../components/Skeletons.tsx";
+import { Button, CopyButton, EmptyNote, InlineError, LoadingBar, PageHeader, Section, Segmented, cx } from "../components/ui.tsx";
 import { api } from "../lib/api.ts";
 import { fmtRelative } from "../lib/format.ts";
+import { useArm, useCopy } from "../lib/hooks.ts";
 
 const QUICK_COMMANDS = [
   "help",
@@ -17,335 +20,397 @@ const QUICK_COMMANDS = [
 
 type ClientTab = "claude" | "claude-code" | "chatgpt" | "cursor" | "apikey";
 
+function Code({ children, onCopy, copied }: { children: string; onCopy: () => void; copied: boolean }) {
+  return (
+    <div className="group relative rounded-xl border border-line bg-ink-0">
+      <pre className="overflow-x-auto px-4 py-3.5 pr-24 font-mono text-[12px] leading-relaxed text-paper">{children}</pre>
+      <CopyButton copied={copied} onCopy={onCopy} className="absolute right-1.5 top-1.5" />
+    </div>
+  );
+}
+
+function Steps({ items }: { items: React.ReactNode[] }) {
+  return (
+    <ol className="space-y-3">
+      {items.map((it, i) => (
+        <li key={i} className="grid grid-cols-[28px_1fr] text-[13.5px] leading-relaxed text-muted">
+          <span className="pt-[3px] font-mono text-[11px] text-faint">{String(i + 1).padStart(2, "0")}</span>
+          <span>{it}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const K = ({ children }: { children: React.ReactNode }) => <span className="text-paper">{children}</span>;
+
 export function ConnectMcp() {
   const [mcpUrl, setMcpUrl] = useState("https://health.sharath.page/mcp");
-  const [apiKeys, setApiKeys] = useState<ApiKeySummary[]>([]);
-  const [sessions, setSessions] = useState<OAuthSessionSummary[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeySummary[] | null>(null);
+  const [sessions, setSessions] = useState<OAuthSessionSummary[] | null>(null);
+  const [credsError, setCredsError] = useState<string | null>(null);
   const [clientTab, setClientTab] = useState<ClientTab>("claude");
-  const [copied, setCopied] = useState<string | null>(null);
+  const { copied, copy } = useCopy();
+  const { armed, arm } = useArm();
 
-  // New API Key state
   const [keyName, setKeyName] = useState("");
+  const [creating, setCreating] = useState(false);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
 
-  // Interactive CLI Playground state
-  const [command, setCommand] = useState("today");
+  const [command, setCommand] = useState("help");
   const [output, setOutput] = useState<string>("");
+  const [lastRun, setLastRun] = useState<{ cmd: string; ms: number; ok: boolean } | null>(null);
   const [running, setRunning] = useState(false);
+  const history = useRef<string[]>([]);
+  const histIdx = useRef(-1);
+  const runId = useRef(0);
 
-  const loadCreds = () => {
-    api.mcpCredentials().then((res) => {
-      setMcpUrl(res.mcpUrl);
-      setApiKeys(res.apiKeys);
-      setSessions(res.oauthSessions);
-    });
-  };
-
-  useEffect(() => {
-    loadCreds();
-    runCommand("help");
-  }, []);
-
-  const copy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 1800);
-  };
+  const loadCreds = () =>
+    api
+      .mcpCredentials()
+      .then((res) => {
+        setMcpUrl(res.mcpUrl);
+        setApiKeys(res.apiKeys);
+        setSessions(res.oauthSessions);
+        setCredsError(null);
+      })
+      .catch((err) => setCredsError(err instanceof Error ? err.message : "Could not load credentials"));
 
   const runCommand = async (cmd: string) => {
-    setCommand(cmd);
+    const c = cmd.trim();
+    if (!c) return;
+    setCommand(c);
+    if (history.current[0] !== c) history.current.unshift(c);
+    histIdx.current = -1;
+    const id = ++runId.current;
     setRunning(true);
+    const t0 = performance.now();
     try {
-      const res = await api.evalMcp(cmd);
+      const res = await api.evalMcp(c);
+      if (id !== runId.current) return;
       setOutput(res.output);
+      setLastRun({ cmd: c, ms: Math.round(performance.now() - t0), ok: true });
     } catch (err) {
+      if (id !== runId.current) return;
       setOutput(err instanceof Error ? err.message : "Error running command");
+      setLastRun({ cmd: c, ms: Math.round(performance.now() - t0), ok: false });
     } finally {
-      setRunning(false);
+      if (id === runId.current) setRunning(false);
     }
   };
 
-  const handleCreateKey = async (e: React.FormEvent) => {
+  useEffect(() => {
+    void loadCreds();
+    void runCommand("help");
+  }, []);
+
+  const handleCreateKey = async (e: FormEvent) => {
     e.preventDefault();
-    if (!keyName.trim()) return;
-    const res = await api.createApiKey(keyName.trim());
-    setCreatedKey(res.key);
-    setKeyName("");
-    loadCreds();
+    if (!keyName.trim() || creating) return;
+    setCreating(true);
+    setKeyError(null);
+    try {
+      const res = await api.createApiKey(keyName.trim());
+      setCreatedKey(res.key);
+      setKeyName("");
+      await loadCreds();
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : "Could not create key");
+    } finally {
+      setCreating(false);
+    }
   };
 
+  const revoke = async (id: string, fn: () => Promise<unknown>) => {
+    if (armed !== id) {
+      arm(id);
+      return;
+    }
+    arm(null);
+    setRevoking(id);
+    try {
+      await fn();
+      await loadCreds();
+    } finally {
+      setRevoking(null);
+    }
+  };
+
+  const ccCmd = `claude mcp add --transport http health ${mcpUrl}`;
+  const cursorJson = JSON.stringify({ mcpServers: { health: { url: mcpUrl } } }, null, 2);
+  const bearerJson = JSON.stringify(
+    { mcpServers: { health: { url: mcpUrl, headers: { Authorization: "Bearer hk_YOUR_API_KEY" } } } },
+    null,
+    2,
+  );
+
   return (
-    <div className="space-y-6">
-      <div>
-        <div className="text-xs font-mono text-emerald-400 uppercase tracking-wider">Single-Tool MCP</div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white mt-0.5">Connect Any AI Client</h1>
-        <p className="text-sm text-zinc-400 mt-1">
-          One clean CLI-style MCP tool (<code className="text-emerald-300">health</code>) with OAuth 2.1 + PKCE and optional API keys.
-        </p>
+    <div className="space-y-14">
+      <PageHeader
+        eyebrow="Single-tool MCP"
+        title={
+          <>
+            Give your agent <span className="italic text-muted">a pulse.</span>
+          </>
+        }
+        lede={
+          <>
+            One read-only tool, <code className="font-mono text-[12.5px] text-paper">health</code>, speaks a tiny CLI. OAuth 2.1 with
+            PKCE for clients that support it; personal API keys for everything else.
+          </>
+        }
+      />
+
+      {/* Endpoint plate */}
+      <div className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="min-w-0">
+          <div className="eyebrow">Endpoint · streamable HTTP</div>
+          <code className="mt-3 block break-all font-mono text-[16px] text-paper sm:text-[19px]">{mcpUrl}</code>
+        </div>
+        <Button variant="primary" onClick={() => void copy("url", mcpUrl)} className="shrink-0">
+          {copied === "url" ? "Copied to clipboard" : "Copy URL"}
+        </Button>
       </div>
 
-      {/* Endpoint URL banner */}
-      <div className="card-surface card-glow-emerald rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <div className="text-xs text-zinc-400">MCP Server URL (Streamable HTTP)</div>
-          <code className="text-sm sm:text-base font-mono text-emerald-300 break-all">{mcpUrl}</code>
+      {/* Client setup */}
+      <Section title="Set up a client">
+        <Segmented<ClientTab>
+          ariaLabel="Client"
+          value={clientTab}
+          onChange={setClientTab}
+          options={[
+            { value: "claude", label: "Claude" },
+            { value: "claude-code", label: "Claude Code" },
+            { value: "chatgpt", label: "ChatGPT" },
+            { value: "cursor", label: "Cursor / Windsurf" },
+            { value: "apikey", label: "Bearer key" },
+          ]}
+        />
+        <div key={clientTab} className="rise-in mt-6 max-w-2xl space-y-4">
+          {clientTab === "claude" && (
+            <Steps
+              items={[
+                <>
+                  Open Claude (web, desktop or mobile) → <K>Settings → Connectors → Add custom connector</K>.
+                </>,
+                <>
+                  Paste <code className="font-mono text-[12px] text-paper">{mcpUrl}</code> and add it.
+                </>,
+                <>
+                  Press <K>Connect</K> and sign in with your invited Google account.
+                </>,
+              ]}
+            />
+          )}
+          {clientTab === "claude-code" && (
+            <>
+              <p className="text-[13.5px] text-muted">Run once in your terminal:</p>
+              <Code copied={copied === "cc"} onCopy={() => void copy("cc", ccCmd)}>
+                {ccCmd}
+              </Code>
+            </>
+          )}
+          {clientTab === "chatgpt" && (
+            <Steps
+              items={[
+                <>
+                  Open ChatGPT → <K>Settings → Apps &amp; Connectors → Create</K> (enable Developer Mode if needed).
+                </>,
+                <>
+                  Set the MCP server URL to <code className="font-mono text-[12px] text-paper">{mcpUrl}</code> with authentication{" "}
+                  <K>OAuth</K>.
+                </>,
+                <>Complete the Google sign-in prompt to authorize your account.</>,
+              ]}
+            />
+          )}
+          {clientTab === "cursor" && (
+            <>
+              <p className="text-[13.5px] text-muted">
+                Add to <code className="font-mono text-[12px] text-paper">.cursor/mcp.json</code> (OAuth via mcp-remote or direct HTTP):
+              </p>
+              <Code copied={copied === "cursor"} onCopy={() => void copy("cursor", cursorJson)}>
+                {cursorJson}
+              </Code>
+            </>
+          )}
+          {clientTab === "apikey" && (
+            <>
+              <p className="text-[13.5px] text-muted">
+                For clients without OAuth/DCR, create a personal API key below and send it as a Bearer header:
+              </p>
+              <Code copied={copied === "bearer"} onCopy={() => void copy("bearer", bearerJson)}>
+                {bearerJson}
+              </Code>
+            </>
+          )}
         </div>
-        <button
-          onClick={() => copy("url", mcpUrl)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs transition shrink-0 cursor-pointer"
-        >
-          {copied === "url" ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-          {copied === "url" ? "Copied" : "Copy URL"}
-        </button>
-      </div>
+      </Section>
 
-      {/* Client Setup Tabs */}
-      <div className="card-surface rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap gap-1.5 border-b border-white/[0.07] pb-3">
-          {(
-            [
-              ["claude", "Claude (Web / Mobile / Desktop)"],
-              ["claude-code", "Claude Code"],
-              ["chatgpt", "ChatGPT"],
-              ["cursor", "Cursor / Windsurf"],
-              ["apikey", "Bearer API Key"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              onClick={() => setClientTab(id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
-                clientTab === id ? "bg-white/10 text-white" : "text-zinc-400 hover:text-zinc-200"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {clientTab === "claude" && (
-          <ol className="text-sm text-zinc-300 space-y-2 list-decimal list-inside">
-            <li>Open Claude → <strong>Settings → Connectors → Add custom connector</strong>.</li>
-            <li>Paste <code className="text-emerald-300">{mcpUrl}</code> and click Add.</li>
-            <li>Click <strong>Connect</strong> and sign in with your allowlisted Google account.</li>
-          </ol>
-        )}
-
-        {clientTab === "claude-code" && (
-          <div className="space-y-2">
-            <p className="text-xs text-zinc-400">Run once in your terminal:</p>
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-black/50 border border-white/10 px-4 py-3 font-mono text-xs text-emerald-300">
-              <span className="overflow-x-auto">claude mcp add --transport http health {mcpUrl}</span>
+      {/* Playground */}
+      <Section title="Playground" meta="exact output your agent receives">
+        <div className="overflow-hidden rounded-2xl border border-line bg-ink-0">
+          <div className="no-scrollbar flex gap-1 overflow-x-auto border-b border-line px-3 py-2.5">
+            {QUICK_COMMANDS.map((q) => (
               <button
-                onClick={() => copy("cc", `claude mcp add --transport http health ${mcpUrl}`)}
-                className="p-1.5 rounded-lg hover:bg-white/10 text-zinc-300 shrink-0 cursor-pointer"
+                key={q}
+                onClick={() => void runCommand(q)}
+                className={cx(
+                  "h-7 shrink-0 rounded-full px-3 font-mono text-[11px] transition-colors active:scale-[0.97]",
+                  lastRun?.cmd === q ? "bg-ink-3 text-paper" : "text-muted hover:bg-white/[0.04] hover:text-paper",
+                )}
               >
-                {copied === "cc" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                {q}
               </button>
-            </div>
+            ))}
           </div>
-        )}
 
-        {clientTab === "chatgpt" && (
-          <ol className="text-sm text-zinc-300 space-y-2 list-decimal list-inside">
-            <li>Open ChatGPT → <strong>Settings → Apps &amp; Connectors → Create</strong> (enable Developer Mode if needed).</li>
-            <li>Set MCP Server URL to <code className="text-emerald-300">{mcpUrl}</code> with Authentication = <strong>OAuth</strong>.</li>
-            <li>Complete the Google sign-in prompt to authorize your account.</li>
-          </ol>
-        )}
-
-        {clientTab === "cursor" && (
-          <div className="space-y-2">
-            <p className="text-xs text-zinc-400">Add to <code className="text-zinc-200">.cursor/mcp.json</code> (OAuth via mcp-remote or direct HTTP):</p>
-            <pre className="rounded-xl bg-black/50 border border-white/10 p-4 font-mono text-xs text-zinc-200 overflow-x-auto">
-{JSON.stringify(
-  {
-    mcpServers: {
-      health: {
-        url: mcpUrl,
-      },
-    },
-  },
-  null,
-  2,
-)}
-            </pre>
-          </div>
-        )}
-
-        {clientTab === "apikey" && (
-          <div className="space-y-2">
-            <p className="text-xs text-zinc-400">For clients that don&apos;t support OAuth/DCR, create a Personal API Key below and pass it as a Bearer header:</p>
-            <pre className="rounded-xl bg-black/50 border border-white/10 p-4 font-mono text-xs text-zinc-200 overflow-x-auto">
-{JSON.stringify(
-  {
-    mcpServers: {
-      health: {
-        url: mcpUrl,
-        headers: {
-          Authorization: "Bearer hk_YOUR_API_KEY",
-        },
-      },
-    },
-  },
-  null,
-  2,
-)}
-            </pre>
-          </div>
-        )}
-      </div>
-
-      {/* Live Interactive CLI Playground */}
-      <div className="card-surface rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-base font-semibold text-white">Live MCP CLI Playground</h2>
-          </div>
-          <span className="text-[11px] text-zinc-500">Exact output your AI agent receives</span>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {QUICK_COMMANDS.map((q) => (
-            <button
-              key={q}
-              onClick={() => runCommand(q)}
-              className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.08] font-mono text-[11px] text-zinc-300 cursor-pointer"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            runCommand(command);
-          }}
-          className="flex gap-2"
-        >
-          <div className="flex-1 flex items-center gap-2 rounded-xl bg-black/50 border border-white/10 px-3.5 py-2.5 font-mono text-xs">
-            <span className="text-emerald-400 select-none">health &gt;</span>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void runCommand(command);
+            }}
+            className="flex items-center gap-2 border-b border-line px-4 py-2"
+          >
+            <span className="select-none font-mono text-[12px] text-signal">health ›</span>
             <input
               value={command}
               onChange={(e) => setCommand(e.target.value)}
-              placeholder="today | day 2026-12-09 | sleep --stages | trends hrv --days 30"
-              className="flex-1 bg-transparent text-zinc-100 outline-none"
+              onKeyDown={(e) => {
+                const h = history.current;
+                if (e.key === "ArrowUp" && h.length) {
+                  e.preventDefault();
+                  histIdx.current = Math.min(h.length - 1, histIdx.current + 1);
+                  setCommand(h[histIdx.current]!);
+                } else if (e.key === "ArrowDown" && h.length) {
+                  e.preventDefault();
+                  histIdx.current = Math.max(-1, histIdx.current - 1);
+                  setCommand(histIdx.current === -1 ? "" : h[histIdx.current]!);
+                }
+              }}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoComplete="off"
+              aria-label="health command"
+              placeholder="today · day 2026-12-09 · sleep --stages · trends hrv --days 30"
+              className="h-9 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-paper outline-none placeholder:text-faint"
             />
-          </div>
-          <button
-            type="submit"
-            disabled={running}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-xs cursor-pointer disabled:opacity-50"
+            <Button type="submit" size="sm" variant="primary" pending={running} icon={<CornerDownLeft className="h-3.5 w-3.5" />}>
+              Run
+            </Button>
+          </form>
+
+          <LoadingBar active={running} className="-mt-px" />
+          <pre
+            className={cx(
+              "max-h-[440px] min-h-[180px] overflow-auto whitespace-pre-wrap px-4 py-4 font-mono text-[12px] leading-[1.7] text-paper/90 transition-opacity duration-200",
+              running && "opacity-50",
+              lastRun && !lastRun.ok && "text-[#f0b3a8]",
+            )}
           >
-            <Play className="w-3.5 h-3.5" /> Run
-          </button>
-        </form>
-
-        <pre className="rounded-xl bg-[#06080c] border border-white/[0.07] p-4 font-mono text-xs text-zinc-200 overflow-x-auto whitespace-pre-wrap max-h-96 overflow-y-auto leading-relaxed">
-          {running ? "Running..." : output || "Run a command above."}
-        </pre>
-      </div>
-
-      {/* Personal API Keys + OAuth Sessions */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="card-surface rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-emerald-400" />
-            <h3 className="text-sm font-semibold text-white">Personal API Keys</h3>
+            {output || (running ? "" : "Run a command above.")}
+          </pre>
+          <div className="flex items-center justify-between border-t border-line px-4 py-2 font-mono text-[10.5px] text-faint">
+            <span>
+              {running ? "running…" : lastRun ? `${lastRun.ok ? "ok" : "error"} · ${lastRun.cmd} · ${lastRun.ms}ms` : "idle"}
+            </span>
+            {output && <CopyButton copied={copied === "out"} onCopy={() => void copy("out", output)} className="h-6 px-2" />}
           </div>
+        </div>
+      </Section>
 
+      {credsError && <InlineError>{credsError}</InlineError>}
+
+      <div className="grid gap-x-12 gap-y-14 lg:grid-cols-2">
+        <Section title="Personal API keys" meta={apiKeys ? `${apiKeys.length} active` : undefined}>
           <form onSubmit={handleCreateKey} className="flex gap-2">
             <input
               value={keyName}
               onChange={(e) => setKeyName(e.target.value)}
-              placeholder="e.g. Cursor laptop"
-              className="flex-1 rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-emerald-500/50"
+              placeholder="Name it — e.g. Cursor laptop"
+              aria-label="Key name"
+              className="h-10 min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 text-[13px] text-paper outline-none transition-colors placeholder:text-faint focus:border-line-strong"
             />
-            <button
-              type="submit"
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-medium text-white cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" /> Create
-            </button>
+            <Button type="submit" pending={creating} disabled={!keyName.trim()} icon={<Plus className="h-3.5 w-3.5" />}>
+              Create
+            </Button>
           </form>
+          {keyError && (
+            <div className="mt-3">
+              <InlineError>{keyError}</InlineError>
+            </div>
+          )}
 
           {createdKey && (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 space-y-1.5">
-              <div className="text-[11px] text-emerald-300 font-medium">
-                Copy this key now — it won&apos;t be shown again:
-              </div>
-              <div className="flex items-center justify-between gap-2 font-mono text-xs text-white break-all">
-                <span>{createdKey}</span>
-                <button
-                  onClick={() => copy("newkey", createdKey)}
-                  className="p-1.5 rounded-lg hover:bg-white/10 shrink-0 cursor-pointer"
-                >
-                  {copied === "newkey" ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                </button>
+            <div className="rise-in mt-4 rounded-xl border border-[rgb(215_243_107/0.3)] bg-[rgb(215_243_107/0.05)] p-4">
+              <div className="eyebrow !text-signal">Shown once · copy it now</div>
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <code className="break-all font-mono text-[12.5px] text-paper">{createdKey}</code>
+                <CopyButton copied={copied === "newkey"} onCopy={() => void copy("newkey", createdKey)} />
               </div>
             </div>
           )}
 
-          <div className="divide-y divide-white/[0.06]">
-            {apiKeys.length === 0 ? (
-              <div className="text-xs text-zinc-500 py-3">No personal API keys created.</div>
+          <div className="mt-4">
+            {apiKeys === null ? (
+              <ListRowsSkeleton />
+            ) : apiKeys.length === 0 ? (
+              <EmptyNote>No personal API keys yet.</EmptyNote>
             ) : (
-              apiKeys.map((k) => (
-                <div key={k.id} className="py-2.5 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-medium text-zinc-200">{k.name}</div>
-                    <div className="text-zinc-500 font-mono">
-                      {k.prefix}… · last used {fmtRelative(k.lastUsedAt)}
+              <div className="divide-y divide-line">
+                {apiKeys.map((k) => (
+                  <div key={k.id} className="flex items-center justify-between gap-3 py-3.5">
+                    <div className="min-w-0">
+                      <div className="truncate text-[13.5px] text-paper">{k.name}</div>
+                      <div className="mt-0.5 font-mono text-[11px] text-faint">
+                        {k.prefix}… · used {fmtRelative(k.lastUsedAt).toLowerCase()}
+                      </div>
                     </div>
+                    <Button
+                      size="sm"
+                      variant={armed === `k:${k.id}` ? "danger" : "quiet"}
+                      pending={revoking === `k:${k.id}`}
+                      onClick={() => void revoke(`k:${k.id}`, () => api.deleteApiKey(k.id))}
+                    >
+                      {armed === `k:${k.id}` ? "Confirm revoke" : "Revoke"}
+                    </Button>
                   </div>
-                  <button
-                    onClick={async () => {
-                      await api.deleteApiKey(k.id);
-                      loadCreds();
-                    }}
-                    className="p-1.5 rounded-lg text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
-                    title="Revoke key"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        <div className="card-surface rounded-2xl p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-white">Connected OAuth MCP Clients</h3>
-          <div className="divide-y divide-white/[0.06]">
-            {sessions.length === 0 ? (
-              <div className="text-xs text-zinc-500 py-3">
-                No OAuth MCP clients connected yet. Connect Claude, ChatGPT, or mcpc using the URL above.
+                ))}
               </div>
-            ) : (
-              sessions.map((s) => (
-                <div key={s.clientId} className="py-2.5 flex items-center justify-between text-xs">
-                  <div>
-                    <div className="font-medium text-zinc-200">{s.clientName || "MCP Client"}</div>
-                    <div className="text-zinc-500 font-mono">
-                      {s.clientId.slice(0, 8)}… · connected {fmtRelative(s.createdAt)}
-                    </div>
-                  </div>
-                  <button
-                    onClick={async () => {
-                      await api.revokeOAuthClient(s.clientId);
-                      loadCreds();
-                    }}
-                    className="px-2.5 py-1 rounded-lg text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 cursor-pointer"
-                  >
-                    Revoke
-                  </button>
-                </div>
-              ))
             )}
           </div>
-        </div>
+        </Section>
+
+        <Section title="Connected OAuth clients" meta={sessions ? `${sessions.length} active` : undefined}>
+          {sessions === null ? (
+            <ListRowsSkeleton />
+          ) : sessions.length === 0 ? (
+            <EmptyNote>No OAuth clients yet. Connect Claude, ChatGPT or mcpc with the URL above.</EmptyNote>
+          ) : (
+            <div className="divide-y divide-line">
+              {sessions.map((s) => (
+                <div key={s.clientId} className="flex items-center justify-between gap-3 py-3.5">
+                  <div className="min-w-0">
+                    <div className="truncate text-[13.5px] text-paper">{s.clientName || "MCP client"}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-faint">
+                      {s.clientId.slice(0, 8)}… · connected {fmtRelative(s.createdAt).toLowerCase()}
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={armed === `o:${s.clientId}` ? "danger" : "quiet"}
+                    pending={revoking === `o:${s.clientId}`}
+                    onClick={() => void revoke(`o:${s.clientId}`, () => api.revokeOAuthClient(s.clientId))}
+                  >
+                    {armed === `o:${s.clientId}` ? "Confirm revoke" : "Revoke"}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
       </div>
     </div>
   );

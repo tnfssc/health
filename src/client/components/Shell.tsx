@@ -1,161 +1,202 @@
-import {
-  Activity,
-  CalendarSearch,
-  Dumbbell,
-  Link2,
-  LogOut,
-  PlugZap,
-  RefreshCw,
-  TrendingUp,
-} from "lucide-react";
+import { Activity, CalendarRange, Check, Dumbbell, LogOut, Plug, RefreshCw, Rows3, TrendingUp, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UserProfile } from "../../shared/types.ts";
+import { fmtRelative } from "../lib/format.ts";
+import { type NavTab, routeHref } from "../lib/router.ts";
+import { BrandMark } from "./BrandMark.tsx";
+import { cx } from "./ui.tsx";
 
-export type NavTab = "overview" | "day" | "trends" | "workouts" | "mcp" | "sources";
+export type { NavTab };
 
-const NAV_ITEMS: Array<{ id: NavTab; label: string; shortLabel: string; icon: typeof Activity }> = [
-  { id: "overview", label: "Overview", shortLabel: "Today", icon: Activity },
-  { id: "day", label: "Day Inspector", shortLabel: "Inspect", icon: CalendarSearch },
-  { id: "trends", label: "Trends", shortLabel: "Trends", icon: TrendingUp },
-  { id: "workouts", label: "Workouts", shortLabel: "Workouts", icon: Dumbbell },
-  { id: "mcp", label: "Connect MCP", shortLabel: "MCP", icon: PlugZap },
-  { id: "sources", label: "Sources", shortLabel: "Sources", icon: Link2 },
+export type SyncState = { status: "idle" | "syncing" | "done" | "error"; message?: string };
+
+const NAV_ITEMS: Array<{ id: NavTab; label: string; short: string; icon: typeof Activity }> = [
+  { id: "overview", label: "Today", short: "Today", icon: Activity },
+  { id: "day", label: "What happened", short: "Day", icon: CalendarRange },
+  { id: "trends", label: "Trends", short: "Trends", icon: TrendingUp },
+  { id: "workouts", label: "Workouts", short: "Workouts", icon: Dumbbell },
+  { id: "mcp", label: "Connect MCP", short: "MCP", icon: Plug },
+  { id: "sources", label: "Sources", short: "Sources", icon: Rows3 },
 ];
+
+function Wordmark() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <BrandMark className="h-7 w-7" />
+      <div className="leading-none">
+        <div className="font-serif text-[21px] leading-none tracking-[-0.01em] text-paper">Health</div>
+      </div>
+    </div>
+  );
+}
+
+function SyncButton({ sync, onSync, lastSyncAt, compact }: { sync: SyncState; onSync: () => void; lastSyncAt?: number | null; compact?: boolean }) {
+  const busy = sync.status === "syncing";
+  const icon =
+    sync.status === "done" ? (
+      <Check className="pop h-3.5 w-3.5 text-signal" />
+    ) : sync.status === "error" ? (
+      <X className="pop h-3.5 w-3.5 text-bad" />
+    ) : (
+      <RefreshCw className={cx("h-3.5 w-3.5", busy && "animate-spin text-signal")} />
+    );
+  const label =
+    sync.status === "syncing" ? "Syncing" : sync.status === "done" ? "Synced" : sync.status === "error" ? "Sync failed" : "Sync now";
+  return (
+    <button
+      onClick={onSync}
+      disabled={busy}
+      title={sync.status === "error" ? sync.message : "Pull the last 30 days from your wearable"}
+      aria-live="polite"
+      className={cx(
+        "group inline-flex items-center gap-2 rounded-full border border-line text-[12px] text-paper transition-colors hover:border-line-strong hover:bg-white/[0.03] disabled:cursor-progress",
+        compact ? "h-9 px-3" : "h-9 w-full justify-between pl-3.5 pr-3",
+      )}
+    >
+      <span className="inline-flex items-center gap-2">
+        {icon}
+        <span>{label}</span>
+      </span>
+      {!compact && (
+        <span className="font-mono text-[10.5px] text-faint tabular">{busy ? "…" : fmtRelative(lastSyncAt ?? null)}</span>
+      )}
+    </button>
+  );
+}
 
 export function Shell(props: {
   tab: NavTab;
   onTab: (tab: NavTab) => void;
   user: UserProfile;
-  syncing: boolean;
+  sync: SyncState;
+  lastSyncAt?: number | null;
   onSync: () => void;
   onLogout: () => void;
   children: ReactNode;
 }) {
+  const go = (e: React.MouseEvent, tab: NavTab) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    props.onTab(tab);
+  };
+
   return (
-    <div className="min-h-screen bg-[#090b10] text-zinc-100 flex flex-col lg:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-white/[0.07] bg-[#0b0e15]/95 backdrop-blur-xl px-4 py-6">
-        <div className="flex items-center gap-3 px-2 mb-8">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-            <Activity className="w-5 h-5 text-emerald-400" />
-          </div>
-          <div>
-            <div className="font-semibold tracking-tight text-white leading-tight">Health</div>
-            <div className="text-[11px] text-zinc-500 font-mono">health.sharath.page</div>
-          </div>
+    <div className="min-h-dvh bg-ink-0 text-paper">
+      {/* Desktop rail */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-line px-4 pb-5 pt-6 lg:flex">
+        <div className="px-2">
+          <Wordmark />
+          <div className="mt-2 font-mono text-[10.5px] text-faint">health.sharath.page</div>
         </div>
 
-        <nav className="space-y-1 flex-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
+        <nav className="mt-10 flex-1 space-y-0.5" aria-label="Primary">
+          {NAV_ITEMS.map((item, i) => {
             const active = props.tab === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                onClick={() => props.onTab(item.id)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-                  active
-                    ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/25"
-                    : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04] border border-transparent"
-                }`}
+                href={routeHref({ tab: item.id })}
+                onClick={(e) => go(e, item.id)}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "relative flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] transition-colors duration-150",
+                  active ? "text-paper" : "text-muted hover:bg-white/[0.025] hover:text-paper",
+                )}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                {item.label}
-              </button>
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-0 rounded-[10px] border border-line-strong bg-ink-2"
+                    style={{ viewTransitionName: "nav-indicator" }}
+                  />
+                )}
+                <span className="relative font-mono text-[10px] tabular text-faint">{String(i + 1).padStart(2, "0")}</span>
+                <span className="relative">{item.label}</span>
+                {active && <span className="relative ml-auto h-1.5 w-1.5 rounded-full bg-signal" aria-hidden />}
+              </a>
             );
           })}
         </nav>
 
-        <div className="space-y-3 pt-4 border-t border-white/[0.07]">
-          <button
-            onClick={props.onSync}
-            disabled={props.syncing}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-white/[0.05] hover:bg-white/[0.09] text-zinc-200 border border-white/[0.08] transition cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${props.syncing ? "animate-spin text-emerald-400" : ""}`} />
-            {props.syncing ? "Syncing..." : "Sync Wearable Now"}
-          </button>
-
-          <div className="flex items-center justify-between px-2 py-1">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <div className="space-y-4">
+          <SyncButton sync={props.sync} onSync={props.onSync} lastSyncAt={props.lastSyncAt} />
+          <div className="flex items-center justify-between gap-2 border-t border-line px-1 pt-4">
+            <div className="flex min-w-0 items-center gap-2.5">
               {props.user.avatarUrl ? (
-                <img
-                  src={props.user.avatarUrl}
-                  alt=""
-                  className="w-7 h-7 rounded-full border border-white/10"
-                />
+                <img src={props.user.avatarUrl} alt="" className="h-7 w-7 rounded-full grayscale-[0.3]" referrerPolicy="no-referrer" />
               ) : (
-                <div className="w-7 h-7 rounded-full bg-zinc-800 flex items-center justify-center text-xs text-zinc-300">
+                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-ink-3 font-mono text-[11px] text-muted">
                   {props.user.email[0]?.toUpperCase()}
                 </div>
               )}
               <div className="min-w-0">
-                <div className="text-xs font-medium text-zinc-200 truncate">
-                  {props.user.name || props.user.email.split("@")[0]}
-                </div>
-                <div className="text-[11px] text-zinc-500 truncate">{props.user.email}</div>
+                <div className="truncate text-[12px] text-paper">{props.user.name || props.user.email.split("@")[0]}</div>
+                <div className="truncate font-mono text-[10px] text-faint">{props.user.email}</div>
               </div>
             </div>
             <button
               onClick={props.onLogout}
               title="Sign out"
-              className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.06] cursor-pointer"
+              aria-label="Sign out"
+              className="rounded-full p-2 text-faint transition-colors hover:bg-white/[0.05] hover:text-paper"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       </aside>
 
-      {/* Mobile Top Header */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[#090b10]/90 backdrop-blur-xl border-b border-white/[0.07]">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
-            <Activity className="w-4 h-4 text-emerald-400" />
-          </div>
-          <span className="font-semibold text-sm tracking-tight">Health</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={props.onSync}
-            disabled={props.syncing}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-white/[0.05] text-zinc-200 border border-white/[0.08]"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${props.syncing ? "animate-spin text-emerald-400" : ""}`} />
-            Sync
-          </button>
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-ink-0/85 px-4 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl lg:hidden">
+        <Wordmark />
+        <div className="flex items-center gap-1">
+          <SyncButton sync={props.sync} onSync={props.onSync} compact />
           <button
             onClick={props.onLogout}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100"
-            title="Sign out"
+            aria-label="Sign out"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-faint hover:text-paper"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="h-4 w-4" />
           </button>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="flex-1 lg:pl-64 pb-24 lg:pb-12">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{props.children}</div>
+      <main className="pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-16 lg:pl-[232px]">
+        <div className="mx-auto max-w-[1120px] px-4 pt-7 sm:px-8 lg:px-12 lg:pt-12" style={{ viewTransitionName: "page" }}>
+          {props.children}
+        </div>
       </main>
 
-      {/* Mobile Bottom Tab Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0b0e15]/95 backdrop-blur-xl border-t border-white/[0.08] px-1 py-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))]">
-        <div className="grid grid-cols-6 gap-0.5">
+      {/* Mobile thumb bar */}
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink-0/90 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur-xl lg:hidden"
+      >
+        <div className="grid grid-cols-6">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = props.tab === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                onClick={() => props.onTab(item.id)}
-                className={`flex flex-col items-center gap-1 py-1.5 rounded-lg text-[10px] font-medium transition ${
-                  active ? "text-emerald-400" : "text-zinc-500"
-                }`}
+                href={routeHref({ tab: item.id })}
+                onClick={(e) => go(e, item.id)}
+                aria-current={active ? "page" : undefined}
+                className={cx(
+                  "relative flex h-[52px] flex-col items-center justify-center gap-1 text-[10px] tracking-[0.01em] transition-colors active:scale-95",
+                  active ? "text-paper" : "text-faint",
+                )}
               >
-                <Icon className="w-4 h-4" />
-                {item.shortLabel}
-              </button>
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute top-0 h-[2px] w-6 rounded-full bg-signal"
+                    style={{ viewTransitionName: "nav-indicator-m" }}
+                  />
+                )}
+                <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2 : 1.6} />
+                {item.short}
+              </a>
             );
           })}
         </div>
