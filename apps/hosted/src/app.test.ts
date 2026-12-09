@@ -2,7 +2,7 @@
 // Google, MCP tool calls with the issued token, refresh rotation, revocation, and deletion.
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createApp } from "./app.ts";
+import { createApp } from "./create-app.ts";
 import type { Config } from "./config.ts";
 import { decrypt, pkceChallenge, randomToken } from "./crypto.ts";
 import { connectPglite, type Db } from "./db.ts";
