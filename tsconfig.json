@@ -1,22 +1,19 @@
 {
   "compilerOptions": {
-    "target": "es2024",
-    "lib": ["es2024", "esnext.disposable"],
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
-    "noImplicitOverride": true,
-    "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true,
-    "allowImportingTsExtensions": true,
-    "resolveJsonModule": true,
-    "isolatedModules": true,
-    "moduleDetection": "force",
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node"]
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "types": ["@cloudflare/workers-types", "vite/client"]
   },
-  "include": ["scripts", "tests", "vitest.config.ts"]
+  "include": ["src", "tests", "cloudflare.config.ts", "vite.config.ts"]
 }

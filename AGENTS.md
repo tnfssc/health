@@ -1,46 +1,23 @@
-# mcp-google-health agent instructions
+# Health (`health.sharath.page`)
 
-An MCP server for the Google Health API, published twice from one repository: to npm from
-`packages/typescript` and to PyPI from `packages/python`. Both packages interpret the shared,
-language-neutral contract in `spec/`. Read [spec/README.md](spec/README.md) before any change.
+Personal wearable health explorer & single-tool CLI-style MCP server running on **Cloudflare Workers + D1**.
 
-## Layout
+## Architecture
 
-| Path                   | Owns                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `spec/`                | Tool contract, data type catalog, scopes, discovery snapshot, conformance cases, and their JSON Schemas. The single source of truth. |
-| `packages/typescript/` | npm package `mcp-google-health`.                                                                                                     |
-| `packages/python/`     | PyPI package `mcp-google-health`.                                                                                                    |
-| `apps/hosted/`         | Multi-user remote MCP server for Vercel, built on the npm package. Not published.                                                    |
-| `tests/spec/`          | Validates the spec files and their cross-references.                                                                                 |
-| `tests/e2e/`           | Runs both built packages over stdio against a fake Google API and checks parity.                                                     |
-| `scripts/`             | Spec sync, discovery refresh, version check, and package smoke tests.                                                                |
-
-## Rules
-
-- Change behavior in `spec/` first, add a conformance case, then make both packages pass it. A
-  tool, scope, or data type that exists in only one package is a bug.
-- Never hand-edit `packages/typescript/spec/` or `packages/python/src/mcp_google_health/spec/`.
-  `mise run sync-spec` generates them, and Git ignores them.
-- Never log or return tokens, client secrets, or request headers. Errors carry only the messages
-  in spec/README.md.
-- Both packages validate every tool input against the spec's JSON Schema before any request.
+- **Cloudflare Workers + Vite** (`cloudflare.config.ts`, `vite.config.ts`) — single Worker serving both the React SPA (`src/client/`) via Workers Static Assets and the Hono API/Auth/MCP backend (`src/server/`).
+- **Cloudflare D1 + Drizzle ORM** (`src/server/db/schema.ts`, `drizzle/0001_init.sql`) — normalized multi-source store (`daily_metrics`, `sleep_sessions`, `sleep_stages`, `intraday_buckets`, `workouts`, `body_measurements`, `data_sources`, `users`, `oauth_*`, `api_keys`).
+- **Pre-created Invite-Only Auth** — users must exist in `users` (`status = 'active'`) before signing in with Google (`openid email`). Health data OAuth is a separate step inside Sources so non-invited visitors never touch the Google Health API user cap.
+- **Single-Tool CLI-Style MCP (`/mcp`)** — exposes one read-only tool `health({ command: string })` with OAuth 2.1 (DCR + PKCE S256) and Personal API Key Bearer auth.
 
 ## Commands
 
-mise pins Node, pnpm, Python, and uv. Run commands in a mise-activated shell or prefix them with
-`mise exec --`.
+- `pnpm dev` — local Vite + Cloudflare Workers dev server
+- `pnpm check` — typecheck, unit tests, and production Vite/Worker build
+- `pnpm db:migrate:remote` — apply D1 migrations via `cf d1 migrations apply`
+- `pnpm deploy` — deploy to `https://health.sharath.page` via `cf deploy`
+- `pnpm user:add <email> [admin]` / `pnpm user:list` / `pnpm user:disable <email>` — manage pre-created invite-only users in D1
 
-- `mise run check`: everything CI runs (spec, TypeScript, Python, build, end-to-end parity). Run it
-  before each commit.
-- `mise run check:spec`, `mise run check:ts`, `mise run check:py`, `mise run check:hosted`,
-  `mise run test:e2e`: one part.
-- `pnpm format` and `uv run --project packages/python ruff format`: apply formatting.
-- `pnpm update-discovery`: refresh `spec/discovery.json`. The spec tests then name any new data
-  type or scope to add.
+## Rules
 
-## Releases
-
-Release Please owns versions, the changelog, and tags. Use Conventional Commits. Every release
-bumps the patch version (`0.0.x`); put `Release-As: X.Y.Z` in a commit body to release a minor or
-major version. Merging the release PR publishes both packages from the Release workflow.
+- Never log or return OAuth tokens, client secrets, API keys, or encryption keys.
+- Keep `src/server/` Web-Standard (Web Crypto, `fetch`, D1) for Cloudflare Workers compatibility.

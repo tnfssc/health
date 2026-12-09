@@ -1,21 +1,43 @@
 {
-  "name": "mcp-google-health-repo",
+  "name": "health",
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "mise run check",
-    "format": "oxfmt",
-    "update-discovery": "node scripts/update-discovery.ts"
+    "dev": "vite",
+    "build": "vite build",
+    "deploy": "cf deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run && vite build",
+    "db:migrate:local": "cf d1 migrations apply aef7811f-4033-4972-a707-675cff5b4ca9 --dir drizzle --local",
+    "db:migrate:remote": "cf d1 migrations apply aef7811f-4033-4972-a707-675cff5b4ca9 --dir drizzle",
+    "user:add": "node scripts/user-admin.ts add",
+    "user:list": "node scripts/user-admin.ts list",
+    "user:disable": "node scripts/user-admin.ts disable"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^5.0.0",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.3.1",
-    "@types/node": "24.19.2",
-    "ajv": "8.20.0",
-    "oxfmt": "0.74.0",
-    "oxlint": "1.89.0",
-    "oxlint-tsgolint": "7.0.2004",
-    "typescript": "7.0.2",
-    "vitest": "5.0.5",
-    "zod": "4.6.7"
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "cf": "^1.0.0",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
   }
 }
