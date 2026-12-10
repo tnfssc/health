@@ -51,9 +51,9 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
   if (sorted.length === 0) {
     return (
       <div className="flex h-56 flex-col items-center justify-center rounded-xl border border-dashed border-line px-6 text-center">
-        <div className="text-[13px] text-paper">No intraday curve for this day</div>
+        <div className="text-[13px] text-paper">No hourly timeline for this day</div>
         <div className="mt-1.5 max-w-sm text-[12px] leading-relaxed text-faint">
-          15-minute heart rate and steps are kept for the most recent 7–14 days. Sync now to pull fresh intraday activity.
+          Detailed heart rate and step timelines are kept for the most recent 14 days.
         </div>
       </div>
     );
@@ -156,7 +156,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           </>
         ) : (
           <>
-            <span className="text-faint">Scrub the day</span>
+            <span className="text-faint">Hover to inspect</span>
             {peak && (
               <span className="text-muted">
                 Peak <span className="text-paper">{peak.hrMax ?? Math.round(peak.hrAvg ?? 0)}</span> bpm at{" "}

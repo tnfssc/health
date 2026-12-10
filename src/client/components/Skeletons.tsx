@@ -172,10 +172,25 @@ export function ListRowsSkeleton({ rows = 2 }: { rows?: number }) {
 
 export function SourcesSkeleton() {
   return (
-    <div className="space-y-8" aria-busy="true" aria-label="Loading sources">
+    <div className="space-y-8" aria-busy="true" aria-label="Loading devices">
       <HeaderSkel aside={false} />
       <PanelSkel h={120} />
       <PanelSkel h={80} />
+    </div>
+  );
+}
+
+export function LeaderboardSkeleton() {
+  return (
+    <div className="space-y-8" aria-busy="true" aria-label="Loading leaderboard">
+      <HeaderSkel />
+      <div className="flex gap-1.5">
+        {Array.from({ length: 4 }, (_, i) => (
+          <Skel key={i} className="h-8 w-24 rounded-lg" />
+        ))}
+      </div>
+      <StripSkel cols={3} />
+      <RowsSkel rows={4} />
     </div>
   );
 }

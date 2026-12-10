@@ -8,6 +8,7 @@ export const users = sqliteTable("users", {
   role: text("role").notNull().default("user"),
   status: text("status").notNull().default("active"),
   timezone: text("timezone").notNull().default("UTC"),
+  leaderboardVisible: integer("leaderboard_visible").notNull().default(1),
   unitsJson: text("units_json"),
   profileJson: text("profile_json"),
   googleSub: text("google_sub").unique(),

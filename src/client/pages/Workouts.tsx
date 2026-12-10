@@ -124,7 +124,7 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
       <LoadingBar active={pending} />
 
       {filtered.length === 0 ? (
-        <EmptyNote>No workouts recorded yet. They appear here after your wearable syncs an exercise session.</EmptyNote>
+        <EmptyNote>No workouts yet. They’ll appear here automatically after you exercise.</EmptyNote>
       ) : (
         <div className="space-y-12">
           {groups.map((g) => (
@@ -168,14 +168,14 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
 
                     <div className="col-span-2 flex items-center gap-2 md:col-span-1 md:justify-end">
                       <Button size="sm" variant="ghost" onClick={() => onInspectDate(w.date)} icon={<ArrowUpRight className="h-3.5 w-3.5" />}>
-                        Inspect day
+                        View day
                       </Button>
                       {w.hasGps && (
                         <a
                           href={`/api/workouts/${encodeURIComponent(w.externalId)}/tcx`}
                           className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-medium text-muted transition-colors hover:bg-ink-2 hover:text-paper"
                         >
-                          <Download className="h-3.5 w-3.5" /> TCX
+                          <Download className="h-3.5 w-3.5" /> GPS route
                         </a>
                       )}
                     </div>

@@ -52,17 +52,16 @@ export function Overview({
   if (!googleSource && data.totals.daysTracked === 0) {
     return (
       <div className="space-y-14">
-        <PageHeader title={<>{greeting()}{firstName ? `, ${firstName}` : ""}</>} sub="Connect your wearable to start tracking" />
+        <PageHeader title={<>{greeting()}{firstName ? `, ${firstName}` : ""}</>} sub="Connect your wearable to get started" />
         <div className="panel grid gap-8 p-6 sm:p-8 md:grid-cols-[1fr_1.1fr]">
           <div className="space-y-3">
             <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-paper">
-              Connect a source to bring your daily biometrics here.
+              Connect your wearable to see your daily health here.
             </h2>
           </div>
           <div className="space-y-5">
             <p className="text-[14px] leading-relaxed text-muted">
-              Google Health covers Fitbit, Fitbit Air and Pixel Watch with read-only scopes. iPhone and Apple Watch data can
-              be pushed through a private webhook instead.
+              Connect your Fitbit or Pixel Watch with Google Health, or sync data from your iPhone and Apple Watch.
             </p>
             <div className="flex flex-wrap gap-3">
               <a
@@ -75,7 +74,7 @@ export function Overview({
                 onClick={() => onNavigate("sources")}
                 className="inline-flex h-10 items-center rounded-lg border border-line-strong bg-ink-1 px-4.5 text-[13px] font-medium text-paper transition-colors hover:bg-ink-2"
               >
-                Apple Health &amp; other sources
+                Use Apple Health
               </button>
             </div>
           </div>
@@ -135,7 +134,7 @@ export function Overview({
                 onClick={() => onInspectDate(latestDate)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-ink-1 px-3.5 font-sans text-[12.5px] font-medium text-paper transition-colors hover:bg-ink-2 active:scale-[0.98]"
               >
-                What happened today <ArrowUpRight className="h-3.5 w-3.5" />
+                View full day <ArrowUpRight className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -221,9 +220,9 @@ export function Overview({
           <dl className="divide-y divide-line">
             {(
               [
-                ["Active zone", `${azm}`, "min", "var(--color-zones)"],
+                ["Active min", `${azm}`, "min", "var(--color-zones)"],
                 ["Respiration", fmtNumber(resp, 1), "br/min", "var(--color-resp)"],
-                ["Skin temp", tempDelta !== null ? `${fmtSigned(tempDelta, 2)}` : "—", "°C vs base", "var(--color-temp)"],
+                ["Skin temp", tempDelta !== null ? `${fmtSigned(tempDelta, 2)}` : "—", "°C vs avg", "var(--color-temp)"],
                 ["Weight", data.latestBody.weightKg ? `${data.latestBody.weightKg.value}` : "—", "kg", "var(--color-paper)"],
               ] as const
             ).map(([k, v, u, c]) => (

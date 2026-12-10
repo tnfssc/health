@@ -4,12 +4,13 @@ import { Shell, type SyncState } from "./components/Shell.tsx";
 import { BootSkeleton } from "./components/Skeletons.tsx";
 import { Button, InlineError } from "./components/ui.tsx";
 import { api } from "./lib/api.ts";
-import { invalidateAll, loadDay, loadTrends, loadWorkouts, within } from "./lib/cache.ts";
+import { invalidateAll, loadDay, loadLeaderboard, loadTrends, loadWorkouts, within } from "./lib/cache.ts";
 import { type NavTab, type Route, readRoute, routeHref, sameRoute } from "./lib/router.ts";
 import { withViewTransition } from "./lib/transitions.ts";
 import { ConnectMcp } from "./pages/ConnectMcp.tsx";
 import { DayInspector } from "./pages/DayInspector.tsx";
 import { Landing } from "./pages/Landing.tsx";
+import { Leaderboard, rememberedLeaderboardDays } from "./pages/Leaderboard.tsx";
 import { Overview } from "./pages/Overview.tsx";
 import { Sources } from "./pages/Sources.tsx";
 import { rememberedRange, Trends } from "./pages/Trends.tsx";
@@ -119,6 +120,7 @@ export function App() {
       if (next.tab === "day") await within(loadDay(next.date ?? "latest"), 320);
       else if (next.tab === "trends") await within(loadTrends(rememberedRange()), 320);
       else if (next.tab === "workouts") await within(loadWorkouts(), 320);
+      else if (next.tab === "leaderboard") await within(loadLeaderboard(rememberedLeaderboardDays()), 320);
       if (next.date) lastDay.current = next.date;
       window.history.pushState(null, "", routeHref(next));
       withViewTransition(
@@ -219,8 +221,21 @@ export function App() {
           {route.tab === "day" && <DayInspector selectedDate={selectedDate} onSelectDate={onSelectDate} version={version} />}
           {route.tab === "trends" && <Trends onInspectDate={onInspectDate} version={version} />}
           {route.tab === "workouts" && <Workouts onInspectDate={onInspectDate} version={version} />}
+          {route.tab === "leaderboard" && (
+            <Leaderboard
+              version={version}
+              onPrivacyChanged={(visible) => setUser((u) => (u ? { ...u, leaderboardVisible: visible } : u))}
+            />
+          )}
           {route.tab === "mcp" && <ConnectMcp />}
-          {route.tab === "sources" && <Sources onDataChanged={refreshAll} initialError={boot.sourceError} />}
+          {route.tab === "sources" && (
+            <Sources
+              onDataChanged={refreshAll}
+              initialError={boot.sourceError}
+              leaderboardVisible={user.leaderboardVisible}
+              onPrivacyChanged={(visible) => setUser((u) => (u ? { ...u, leaderboardVisible: visible } : u))}
+            />
+          )}
         </>
       )}
     </Shell>

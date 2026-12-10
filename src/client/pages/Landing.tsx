@@ -34,8 +34,8 @@ export function Landing({ authError, rejectedEmail }: { authError: string | null
             Your wearable data, clear at a glance.
           </h1>
           <p className="max-w-sm text-[15px] leading-relaxed text-muted">
-            Scrub minute-level sleep stages, 24-hour heart rate timelines, HRV trends, and workouts — and give Claude,
-            ChatGPT, or Cursor one clean read-only MCP tool.
+            See your sleep, heart rate, workouts, and trends in one place — and connect them to Claude, ChatGPT, or
+            Cursor.
           </p>
 
           <div className="space-y-3 pt-2">
@@ -43,20 +43,17 @@ export function Landing({ authError, rejectedEmail }: { authError: string | null
               <div className="rise-in rounded-xl border border-bad/35 bg-bad/10 px-4 py-3 text-[13px] leading-relaxed text-[#fecaca]">
                 {authError === "not_invited" ? (
                   <>
-                    <strong className="font-semibold text-white">No invite found</strong>
+                    <strong className="font-semibold text-white">Invite required</strong>
                     {rejectedEmail ? (
                       <>
                         {" "}
                         for <span className="font-mono text-[12px] text-white">{rejectedEmail}</span>
                       </>
                     ) : null}
-                    . Accounts are pre-created by the admin before first sign-in.
+                    . Ask for access before signing in.
                   </>
                 ) : (
-                  <>
-                    Sign-in could not be completed (<span className="font-mono text-[12px]">{authError}</span>). Please
-                    try again.
-                  </>
+                  <>Sign-in didn’t finish. Please try again.</>
                 )}
               </div>
             )}
@@ -89,25 +86,25 @@ export function Landing({ authError, rejectedEmail }: { authError: string | null
               <ArrowRight className="h-4 w-4 text-ink-0 transition-transform group-hover:translate-x-0.5" />
             </a>
 
-            <p className="font-mono text-[11px] text-faint">
-              Sign-in checks your email only. Connecting Google Health happens separately inside Sources.
+            <p className="text-[12px] text-faint">
+              You’ll connect your watch or tracker after signing in.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-line pt-5 font-mono text-[11px] text-faint">
-          <span>health.sharath.page</span>
-          <span>Read-only · 1-click wipe</span>
+        <div className="flex items-center justify-between border-t border-line pt-5 text-[12px] text-faint">
+          <span>Private by default</span>
+          <span>Delete your data anytime</span>
         </div>
       </div>
 
-      {/* Right specimen panel on pure black */}
+      {/* Right preview panel on pure black */}
       <div className="flex items-center justify-center bg-ink-0 px-5 py-12 sm:px-10 lg:px-16">
         <div className="w-full max-w-[600px] space-y-5">
           <div className="panel overflow-hidden">
             <div className="flex items-baseline justify-between border-b border-line px-6 py-4">
-              <span className="text-[15px] font-semibold tracking-[-0.015em] text-paper">Sample day overview</span>
-              <span className="font-mono text-[12px] text-faint">Illustrative · 00:00 — 24:00</span>
+              <span className="text-[15px] font-semibold tracking-[-0.015em] text-paper">Today</span>
+              <span className="font-mono text-[12px] text-faint">00:00 — 24:00</span>
             </div>
 
             <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
@@ -136,7 +133,7 @@ export function Landing({ authError, rejectedEmail }: { authError: string | null
 
             <div className="space-y-3 px-6 py-5">
               <div className="flex items-center justify-between text-[12px]">
-                <span className="font-medium text-paper">24-hour circadian split</span>
+                <span className="font-medium text-paper">Daily rhythm</span>
                 <span className="font-mono text-[11px] text-faint">Sleep · Movement · Workout</span>
               </div>
               <div className="flex h-7 w-full gap-[3px] overflow-hidden rounded-lg bg-ink-2 p-1">
@@ -160,27 +157,31 @@ export function Landing({ authError, rejectedEmail }: { authError: string | null
 
             <div className="border-t border-line bg-ink-2/60 px-6 py-4">
               <div className="flex items-center justify-between text-[12px] text-muted">
-                <span className="font-medium text-paper">Single-tool MCP</span>
-                <span className="font-mono text-[11px]">POST /mcp · OAuth 2.1 + PKCE</span>
+                <span className="font-medium text-paper">Ask your AI</span>
+                <span className="text-[11.5px] text-faint">Claude · ChatGPT · Cursor</span>
               </div>
-              <div className="mt-2 rounded-lg border border-line bg-ink-0 px-3.5 py-2.5 font-mono text-[12px] text-paper">
-                <span className="text-signal">health</span>{" "}
-                <span className="text-muted">today | day 2026-12-09 | sleep --stages | trends hrv --days 30</span>
+              <div className="mt-2.5 space-y-1.5 rounded-lg border border-line bg-ink-0 px-3.5 py-3 text-[12.5px]">
+                <div className="text-muted">“How did I sleep this week?”</div>
+                <div className="text-paper">
+                  Avg <span className="font-mono text-sleep">7h 58m</span> · Deep sleep up{" "}
+                  <span className="font-mono text-good">14%</span> · Resting HR{" "}
+                  <span className="font-mono text-hr">64 bpm</span>
+                </div>
               </div>
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3 text-[12.5px] text-muted">
             <div className="rounded-xl border border-line bg-ink-1 px-4 py-3">
-              <div className="font-semibold text-paper">Google Health</div>
-              <div className="mt-0.5 text-[12px] text-faint">Fitbit, Pixel Watch, auto-sync</div>
+              <div className="font-semibold text-paper">Fitbit &amp; Pixel</div>
+              <div className="mt-0.5 text-[12px] text-faint">Syncs automatically</div>
             </div>
             <div className="rounded-xl border border-line bg-ink-1 px-4 py-3">
               <div className="font-semibold text-paper">Apple Health</div>
-              <div className="mt-0.5 text-[12px] text-faint">Private webhook ingest</div>
+              <div className="mt-0.5 text-[12px] text-faint">iPhone &amp; Apple Watch</div>
             </div>
             <div className="rounded-xl border border-line bg-ink-1 px-4 py-3">
-              <div className="font-semibold text-paper">Any AI Client</div>
+              <div className="font-semibold text-paper">Your AI</div>
               <div className="mt-0.5 text-[12px] text-faint">Claude, ChatGPT, Cursor</div>
             </div>
           </div>

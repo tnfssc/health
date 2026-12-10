@@ -1,4 +1,4 @@
-export type NavTab = "overview" | "day" | "trends" | "workouts" | "mcp" | "sources";
+export type NavTab = "overview" | "day" | "trends" | "workouts" | "leaderboard" | "mcp" | "sources";
 
 export type Route = { tab: NavTab; date?: string };
 
@@ -7,6 +7,7 @@ const SLUGS: Record<NavTab, string> = {
   day: "day",
   trends: "trends",
   workouts: "workouts",
+  leaderboard: "leaderboard",
   mcp: "mcp",
   sources: "sources",
 };

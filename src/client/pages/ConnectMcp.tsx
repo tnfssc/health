@@ -149,38 +149,33 @@ export function ConnectMcp() {
   return (
     <div className="space-y-14">
       <PageHeader
-        title="Connect MCP"
-        lede={
-          <>
-            One read-only tool, <code className="font-mono text-[12.5px] font-medium text-paper">health</code>, speaks a compact CLI. OAuth 2.1 with
-            PKCE for clients that support it; personal API keys for everything else.
-          </>
-        }
+        title="Connect to AI"
+        lede="Link your health data to Claude, ChatGPT, or Cursor so you can ask questions about your sleep, workouts, and trends. Read-only — your assistant can never change anything."
       />
 
       {/* Endpoint plate */}
       <div className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="min-w-0">
-          <div className="label-sm">Streamable HTTP endpoint</div>
+          <div className="label-sm">Connection URL</div>
           <code className="mt-1.5 block break-all font-mono text-[15px] font-medium text-paper sm:text-[17px]">{mcpUrl}</code>
         </div>
         <Button variant="primary" onClick={() => void copy("url", mcpUrl)} className="shrink-0">
-          {copied === "url" ? "Copied to clipboard" : "Copy URL"}
+          {copied === "url" ? "Copied" : "Copy link"}
         </Button>
       </div>
 
       {/* Client setup */}
-      <Section title="Set up a client">
+      <Section title="Setup guide">
         <Segmented<ClientTab>
-          ariaLabel="Client"
+          ariaLabel="App"
           value={clientTab}
           onChange={setClientTab}
           options={[
             { value: "claude", label: "Claude" },
-            { value: "claude-code", label: "Claude Code" },
             { value: "chatgpt", label: "ChatGPT" },
-            { value: "cursor", label: "Cursor / Windsurf" },
-            { value: "apikey", label: "Bearer key" },
+            { value: "claude-code", label: "Claude Code" },
+            { value: "cursor", label: "Cursor" },
+            { value: "apikey", label: "API key" },
           ]}
         />
         <div key={clientTab} className="rise-in mt-6 max-w-2xl space-y-4">
@@ -188,13 +183,13 @@ export function ConnectMcp() {
             <Steps
               items={[
                 <>
-                  Open Claude (web, desktop or mobile) → <K>Settings → Connectors → Add custom connector</K>.
+                  Open Claude (web, desktop, or mobile) → <K>Settings → Connectors → Add custom connector</K>.
                 </>,
                 <>
-                  Paste <code className="font-mono text-[12px] text-paper">{mcpUrl}</code> and add it.
+                  Paste <code className="font-mono text-[12px] text-paper">{mcpUrl}</code> and save.
                 </>,
                 <>
-                  Press <K>Connect</K> and sign in with your invited Google account.
+                  Click <K>Connect</K> and sign in with your Google account.
                 </>,
               ]}
             />
@@ -211,20 +206,19 @@ export function ConnectMcp() {
             <Steps
               items={[
                 <>
-                  Open ChatGPT → <K>Settings → Apps &amp; Connectors → Create</K> (enable Developer Mode if needed).
+                  Open ChatGPT → <K>Settings → Apps &amp; Connectors → Create</K>.
                 </>,
                 <>
-                  Set the MCP server URL to <code className="font-mono text-[12px] text-paper">{mcpUrl}</code> with authentication{" "}
-                  <K>OAuth</K>.
+                  Paste <code className="font-mono text-[12px] text-paper">{mcpUrl}</code> and choose <K>OAuth</K>.
                 </>,
-                <>Complete the Google sign-in prompt to authorize your account.</>,
+                <>Sign in with your Google account to finish connecting.</>,
               ]}
             />
           )}
           {clientTab === "cursor" && (
             <>
               <p className="text-[13.5px] text-muted">
-                Add to <code className="font-mono text-[12px] text-paper">.cursor/mcp.json</code> (OAuth via mcp-remote or direct HTTP):
+                Add this to <code className="font-mono text-[12px] text-paper">.cursor/mcp.json</code>:
               </p>
               <Code copied={copied === "cursor"} onCopy={() => void copy("cursor", cursorJson)}>
                 {cursorJson}
@@ -234,7 +228,7 @@ export function ConnectMcp() {
           {clientTab === "apikey" && (
             <>
               <p className="text-[13.5px] text-muted">
-                For clients without OAuth/DCR, create a personal API key below and send it as a Bearer header:
+                For apps that ask for an API key instead of Google sign-in, create a key below:
               </p>
               <Code copied={copied === "bearer"} onCopy={() => void copy("bearer", bearerJson)}>
                 {bearerJson}
@@ -245,7 +239,7 @@ export function ConnectMcp() {
       </Section>
 
       {/* Playground */}
-      <Section title="Playground" meta="exact output your agent receives">
+      <Section title="Preview" meta="what your AI can read">
         <div className="overflow-hidden rounded-2xl border border-line bg-ink-1 text-paper">
           <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2.5">
             {QUICK_COMMANDS.map((q) => (
@@ -312,16 +306,14 @@ export function ConnectMcp() {
             {output || (running ? "" : "Run a command above.")}
           </pre>
           <div className="flex items-center justify-between border-t border-line px-4 py-2 font-mono text-[11px] text-muted">
-            <span>
-              {running ? "running…" : lastRun ? `${lastRun.ok ? "ok" : "error"} · ${lastRun.cmd} · ${lastRun.ms}ms` : "idle"}
-            </span>
+            <span>{running ? "Loading…" : lastRun ? (lastRun.ok ? "Ready" : "Could not run command") : "Ready"}</span>
             {output && (
               <button
                 type="button"
                 onClick={() => void copy("out", output)}
                 className="rounded-md px-2 py-1 font-mono text-[11px] text-muted hover:bg-ink-2 hover:text-paper"
               >
-                {copied === "out" ? "Copied" : "Copy output"}
+                {copied === "out" ? "Copied" : "Copy"}
               </button>
             )}
           </div>
@@ -331,13 +323,13 @@ export function ConnectMcp() {
       {credsError && <InlineError>{credsError}</InlineError>}
 
       <div className="grid gap-x-12 gap-y-14 lg:grid-cols-2">
-        <Section title="Personal API keys" meta={apiKeys ? `${apiKeys.length} active` : undefined}>
+        <Section title="API keys" meta={apiKeys ? `${apiKeys.length} active` : undefined}>
           <form onSubmit={handleCreateKey} className="flex gap-2">
             <input
               value={keyName}
               onChange={(e) => setKeyName(e.target.value)}
-              placeholder="Name it — e.g. Cursor laptop"
-              aria-label="Key name"
+              placeholder="Label — e.g. My laptop"
+              aria-label="Key label"
               className="h-9.5 min-w-0 flex-1 rounded-lg border border-line-strong bg-ink-1 px-3.5 text-[13px] text-paper outline-none transition-colors placeholder:text-faint focus:border-paper/50"
             />
             <Button type="submit" pending={creating} disabled={!keyName.trim()} icon={<Plus className="h-3.5 w-3.5" />}>
@@ -364,7 +356,7 @@ export function ConnectMcp() {
             {apiKeys === null ? (
               <ListRowsSkeleton />
             ) : apiKeys.length === 0 ? (
-              <EmptyNote>No personal API keys yet.</EmptyNote>
+              <EmptyNote>No API keys yet.</EmptyNote>
             ) : (
               <div className="divide-y divide-line">
                 {apiKeys.map((k) => (
@@ -372,7 +364,7 @@ export function ConnectMcp() {
                     <div className="min-w-0">
                       <div className="truncate text-[13.5px] text-paper">{k.name}</div>
                       <div className="mt-0.5 font-mono text-[11px] text-faint">
-                        {k.prefix}… · used {fmtRelative(k.lastUsedAt).toLowerCase()}
+                        last used {fmtRelative(k.lastUsedAt).toLowerCase()}
                       </div>
                     </div>
                     <Button
@@ -390,19 +382,19 @@ export function ConnectMcp() {
           </div>
         </Section>
 
-        <Section title="Connected OAuth clients" meta={sessions ? `${sessions.length} active` : undefined}>
+        <Section title="Connected apps" meta={sessions ? `${sessions.length} active` : undefined}>
           {sessions === null ? (
             <ListRowsSkeleton />
           ) : sessions.length === 0 ? (
-            <EmptyNote>No OAuth clients yet. Connect Claude, ChatGPT or mcpc with the URL above.</EmptyNote>
+            <EmptyNote>No apps connected yet. Paste the link above into Claude or ChatGPT to get started.</EmptyNote>
           ) : (
             <div className="divide-y divide-line">
               {sessions.map((s) => (
                 <div key={s.clientId} className="flex items-center justify-between gap-3 py-3.5">
                   <div className="min-w-0">
-                    <div className="truncate text-[13.5px] text-paper">{s.clientName || "MCP client"}</div>
+                    <div className="truncate text-[13.5px] text-paper">{s.clientName || "AI assistant"}</div>
                     <div className="mt-0.5 font-mono text-[11px] text-faint">
-                      {s.clientId.slice(0, 8)}… · connected {fmtRelative(s.createdAt).toLowerCase()}
+                      connected {fmtRelative(s.createdAt).toLowerCase()}
                     </div>
                   </div>
                   <Button
@@ -411,7 +403,7 @@ export function ConnectMcp() {
                     pending={revoking === `o:${s.clientId}`}
                     onClick={() => void revoke(`o:${s.clientId}`, () => api.revokeOAuthClient(s.clientId))}
                   >
-                    {armed === `o:${s.clientId}` ? "Confirm revoke" : "Revoke"}
+                    {armed === `o:${s.clientId}` ? "Confirm revoke" : "Disconnect"}
                   </Button>
                 </div>
               ))}

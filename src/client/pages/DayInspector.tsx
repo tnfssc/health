@@ -224,7 +224,7 @@ export function DayInspector({
             swatch="var(--color-energy)"
             foot={
               <>
-                fb {m?.fatBurnMin ?? 0}m · cardio {m?.cardioMin ?? 0}m · peak {m?.peakMin ?? 0}m
+                {m?.fatBurnMin ?? 0}m light · {m?.cardioMin ?? 0}m cardio · {m?.peakMin ?? 0}m peak
               </>
             }
           >
@@ -235,7 +235,7 @@ export function DayInspector({
         <Section
           title="24 hours"
           meta={
-            m?.hrAvg != null ? `avg ${fmtNumber(m.hrAvg)} bpm · ${fmtNumber(m.hrMin)}–${fmtNumber(m.hrMax)}` : "intraday · 15-min buckets"
+            m?.hrAvg != null ? `avg ${fmtNumber(m.hrAvg)} bpm · ${fmtNumber(m.hrMin)}–${fmtNumber(m.hrMax)}` : "every 15 minutes"
           }
         >
           <div className="panel p-4 sm:p-6">
@@ -244,8 +244,8 @@ export function DayInspector({
         </Section>
 
         <Section
-          title="Sleep architecture"
-          meta={data.sleepSessions.length > 1 ? `${data.sleepSessions.length} sessions` : "night ending this day"}
+          title="Sleep"
+          meta={data.sleepSessions.length > 1 ? `${data.sleepSessions.length} sessions` : undefined}
           action={m?.sleepMinutes != null ? <Delta value={m.sleepMinutes} baseline={data.baselines.sleep30d} unit="m" digits={0} /> : undefined}
         >
           {data.sleepSessions.length > 0 ? (
@@ -258,18 +258,18 @@ export function DayInspector({
             </div>
           ) : (
             <EmptyNote>
-              {m?.sleepMinutes ? `Summary only: ${fmtDurationMins(m.sleepMinutes)} asleep.` : "No sleep recorded for this wake date."}
+              {m?.sleepMinutes ? `${fmtDurationMins(m.sleepMinutes)} asleep (stage breakdown unavailable).` : "No sleep recorded for this day."}
             </EmptyNote>
           )}
         </Section>
 
         <div className="grid gap-x-12 gap-y-14 lg:grid-cols-2">
-          <Section title="Nightly biometrics">
+          <Section title="Overnight">
             <dl className="divide-y divide-line">
               {(
                 [
-                  ["Deep-sleep RMSSD", fmtNumber(m?.hrvDeepRmssd, 1), "ms", <Delta key="d" value={m?.hrvMs} baseline={data.baselines.hrv30d} unit="ms" suffix="hrv vs 30d" />],
-                  ["Non-REM heart rate", fmtNumber(m?.hrvNonRemHr), "bpm", null],
+                  ["Deep sleep HRV", fmtNumber(m?.hrvDeepRmssd, 1), "ms", <Delta key="d" value={m?.hrvMs} baseline={data.baselines.hrv30d} unit="ms" suffix="vs 30d" />],
+                  ["Sleeping heart rate", fmtNumber(m?.hrvNonRemHr), "bpm", null],
                   [
                     "SpO₂",
                     m?.spo2Avg != null ? m.spo2Avg.toFixed(1) : "—",
@@ -285,7 +285,7 @@ export function DayInspector({
                   [
                     "Skin temperature",
                     m?.skinTempC != null ? m.skinTempC.toFixed(2) : "—",
-                    tempDelta !== null ? `°C · ${fmtSigned(tempDelta, 2)} vs base` : "°C",
+                    tempDelta !== null ? `°C · ${fmtSigned(tempDelta, 2)} vs avg` : "°C",
                     null,
                   ],
                 ] as const

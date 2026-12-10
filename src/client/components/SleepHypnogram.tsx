@@ -140,7 +140,7 @@ export function SleepHypnogram({ session, vtHero }: { session: SleepSession; vtH
               <span>{Math.max(1, Math.round((activeSeg.e - activeSeg.s) / 60000))}m</span>
             </span>
           ) : (
-            <span className="text-faint">{segs.length ? "Scrub the night to inspect each stage" : ""}</span>
+            <span className="text-faint">{segs.length ? "Hover to inspect sleep stages" : ""}</span>
           )}
         </div>
       </div>

@@ -27,7 +27,7 @@ const METRICS: MetricDef[] = [
   { key: "calories", label: "Calories", color: "var(--color-energy)", unit: "kcal", pick: (d) => d.totalKcal, format: (v) => fmtNumber(v) },
   {
     key: "azm",
-    label: "Active zone",
+    label: "Active min",
     color: "var(--color-zones)",
     unit: "min",
     pick: (d) => (d.fatBurnMin !== null || d.cardioMin !== null ? (d.fatBurnMin ?? 0) + (d.cardioMin ?? 0) + (d.peakMin ?? 0) : null),
@@ -112,7 +112,7 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
     <div className="space-y-10">
       <PageHeader
         title="Trends"
-        sub={`${shownRange}-day biometric trends & metric overlays`}
+        sub={`Last ${shownRange} days`}
         aside={
           <Segmented
             ariaLabel="Range"
@@ -199,7 +199,7 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
                   )}
                 </>
               ) : (
-                <span className="text-faint">Scrub to read a day · double-click to inspect</span>
+                <span className="text-faint">Hover to see a day · double-click to open</span>
               )}
             </div>
             <div className="flex items-center gap-2">
@@ -276,7 +276,7 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
         </div>
 
         {weights.length > 0 && (
-          <Section title="Body measurements" meta={`${weights.length} weigh-ins`}>
+          <Section title="Weight" meta={`${weights.length} entries`}>
             <div className="grid gap-8 md:grid-cols-[220px_1fr]">
               <div>
                 <Figure value={weights[0]!.value} unit={weights[0]!.unit} />

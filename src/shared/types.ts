@@ -5,6 +5,7 @@ export type UserProfile = {
   avatarUrl: string | null;
   role: string;
   timezone: string;
+  leaderboardVisible: boolean;
   age?: number;
   membershipStartDate?: string;
 };
@@ -173,4 +174,27 @@ export type OAuthSessionSummary = {
   clientName: string | null;
   createdAt: number;
   expiresAt: number;
+};
+
+export type LeaderboardEntry = {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  isMe: boolean;
+  stepsTotal: number;
+  stepsAvg: number | null;
+  sleepAvgMin: number | null;
+  activeMinutesTotal: number;
+  workoutsCount: number;
+  daysActive: number;
+  streakDays: number;
+};
+
+export type LeaderboardResponse = {
+  days: number;
+  fromDate: string;
+  toDate: string;
+  myVisible: boolean;
+  totalMembers: number;
+  entries: LeaderboardEntry[];
 };

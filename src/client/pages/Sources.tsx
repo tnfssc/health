@@ -4,14 +4,15 @@ import type { ConnectedSource } from "../../shared/types.ts";
 import { SourcesSkeleton } from "../components/Skeletons.tsx";
 import { Button, CopyButton, InlineError, PageHeader, Section, cx } from "../components/ui.tsx";
 import { api } from "../lib/api.ts";
+import { invalidateLeaderboard } from "../lib/cache.ts";
 import { fmtRelative } from "../lib/format.ts";
 import { useArm, useCopy } from "../lib/hooks.ts";
 
 const SOURCE_ERRORS: Record<string, string> = {
-  expired: "The Google Health authorization expired before it finished. Try connecting again.",
-  missing_params: "Google returned without an authorization code. Try connecting again.",
-  no_refresh_token: "Google didn’t grant offline access. Remove Health from your Google account’s third-party access, then reconnect.",
-  access_denied: "Access was declined on the Google consent screen.",
+  expired: "The connection timed out. Please try again.",
+  missing_params: "Connection didn’t finish. Please try again.",
+  no_refresh_token: "Please remove Health from your Google account’s third-party access, then reconnect.",
+  access_denied: "Permission was declined on Google’s sign-in screen.",
 };
 
 function StatusDot({ state }: { state: "on" | "off" | "warn" }) {
@@ -48,9 +49,18 @@ function BatteryMeter({ level }: { level: number }) {
   );
 }
 
-export function Sources({ onDataChanged, initialError }: { onDataChanged: () => Promise<void> | void; initialError?: string | null }) {
+export function Sources({
+  onDataChanged,
+  initialError,
+  leaderboardVisible = true,
+  onPrivacyChanged,
+}: {
+  onDataChanged: () => Promise<void> | void;
+  initialError?: string | null;
+  leaderboardVisible?: boolean;
+  onPrivacyChanged?: (visible: boolean) => void;
+}) {
   const [sources, setSources] = useState<ConnectedSource[] | null>(null);
-  const [publicUrl, setPublicUrl] = useState("https://health.sharath.page");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState<number | null>(null);
   const [syncMsg, setSyncMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -58,8 +68,9 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
   const [minting, setMinting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const [wiping, setWiping] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(
-    initialError ? (SOURCE_ERRORS[initialError] ?? `Google Health connection failed (${initialError}).`) : null,
+    initialError ? (SOURCE_ERRORS[initialError] ?? "Could not connect Google Health. Please try again.") : null,
   );
   const { copied, copy } = useCopy();
   const { armed, arm } = useArm();
@@ -69,7 +80,6 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
       .sources()
       .then((res) => {
         setSources(res.sources);
-        setPublicUrl(res.publicUrl);
         setLoadError(null);
       })
       .catch((err) => setLoadError(err instanceof Error ? err.message : "Could not load sources"));
@@ -143,7 +153,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
   };
 
   const wipe = async () => {
-    if (!window.confirm("Wipe all synced health data, tokens, and connected MCP sessions?")) return;
+    if (!window.confirm("Delete all saved health data, disconnect your devices, and sign out connected AI apps?")) return;
     setWiping(true);
     try {
       await api.wipeData();
@@ -157,11 +167,25 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
     }
   };
 
+  const toggleLeaderboard = async () => {
+    setSavingPrivacy(true);
+    try {
+      const next = !leaderboardVisible;
+      await api.updatePrivacy(next);
+      invalidateLeaderboard();
+      onPrivacyChanged?.(next);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update sharing setting");
+    } finally {
+      setSavingPrivacy(false);
+    }
+  };
+
   return (
     <div className="space-y-14">
       <PageHeader
-        title="Wearables & sync"
-        lede="Health only ever reads. Tokens are encrypted at rest, and Google Health auto-syncs every 30 minutes."
+        title="Devices"
+        lede="Your wearables sync automatically every 30 minutes. Health only reads your data and never modifies it."
       />
 
       {actionError && <InlineError>{actionError}</InlineError>}
@@ -169,26 +193,25 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
       {/* Google Health */}
       <Section
         title="Google Health"
-        meta="Fitbit · Fitbit Air · Pixel Watch"
+        meta="Fitbit · Pixel Watch"
         action={
           <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
             <StatusDot state={connected ? (google?.lastSyncError ? "warn" : "on") : "off"} />
-            {connected ? "connected" : (google?.status ?? "not connected")}
+            {connected ? "connected" : "not connected"}
           </span>
         }
       >
         <div className="panel p-5 sm:p-6">
           <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-            <div className="font-mono text-[11.5px] leading-relaxed text-muted">
+            <div className="text-[13px] leading-relaxed text-muted">
               {google ? (
                 <>
-                  last sync <span className="text-paper">{fmtRelative(google.lastSyncAt).toLowerCase()}</span>
-                  {google.lastSyncStatus ? <span className="text-faint"> · {google.lastSyncStatus}</span> : null}
+                  Last synced <span className="font-mono text-paper">{fmtRelative(google.lastSyncAt).toLowerCase()}</span>
                   <br />
-                  <span className="text-faint">auto-sync every 30 min via Cloudflare Cron</span>
+                  <span className="text-faint">Syncs automatically every 30 minutes</span>
                 </>
               ) : (
-                <span className="font-sans text-[13.5px]">Read-only scopes. Connecting asks Google for health data access separately from sign-in.</span>
+                <span>Works with Fitbit and Pixel Watch. Read-only access — disconnect anytime.</span>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -201,10 +224,10 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
                     icon={<RefreshCw className="h-3.5 w-3.5" />}
                     onClick={() => void runSync(30)}
                   >
-                    Sync 30 days
+                    Sync now
                   </Button>
                   <Button pending={syncing === 90} disabled={syncing !== null} onClick={() => void runSync(90)}>
-                    Backfill 90 days
+                    Import 90 days
                   </Button>
                   <Button variant={armed === "disconnect" ? "danger" : "quiet"} pending={disconnecting} onClick={() => void disconnect()}>
                     {armed === "disconnect" ? "Confirm disconnect" : "Disconnect"}
@@ -222,9 +245,9 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
           </div>
 
           {(syncing !== null || syncMsg) && (
-            <div className="rise-in mt-5 flex items-center gap-2 font-mono text-[11.5px]" aria-live="polite">
+            <div className="rise-in mt-5 flex items-center gap-2 text-[12.5px]" aria-live="polite">
               {syncing !== null ? (
-                <span className="text-muted">pulling {syncing} days from Google Health… this can take a minute</span>
+                <span className="text-muted">Syncing your last {syncing} days… this can take a moment</span>
               ) : syncMsg ? (
                 <span className={syncMsg.ok ? "text-good" : "text-bad"}>
                   {syncMsg.ok ? "✓ " : "✕ "}
@@ -236,7 +259,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
 
           {google?.lastSyncError && (
             <div className="mt-5">
-              <InlineError>Last sync error: {google.lastSyncError}</InlineError>
+              <InlineError>Sync issue: {google.lastSyncError}</InlineError>
             </div>
           )}
 
@@ -259,62 +282,72 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
       {/* Apple Health */}
       <Section
         title="Apple Health"
-        meta="webhook · beta"
+        meta="iPhone & Apple Watch"
         action={
           <span className="flex items-center gap-2 font-mono text-[11px] text-muted">
             <StatusDot state={apple?.hasIngestToken ? "on" : "off"} />
-            {apple?.hasIngestToken ? "webhook ready" : "no token"}
+            {apple?.hasIngestToken ? "ready" : "not set up"}
           </span>
         }
       >
         <div className="panel p-5 sm:p-6">
           <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
             <p className="max-w-lg text-[13.5px] leading-relaxed text-muted">
-              Push Apple Watch and iPhone HealthKit data with Health Auto Export or an iOS Shortcut. No Apple cloud API involved.
+              Sync from your iPhone or Apple Watch using the Health Auto Export app or an iOS Shortcut.
             </p>
             <Button pending={minting} onClick={() => void mint()}>
-              {apple?.hasIngestToken ? "Rotate ingest token" : "Generate ingest token"}
+              {apple?.hasIngestToken ? "Reset setup key" : "Set up Apple Health"}
             </Button>
           </div>
 
           {appleToken && (
             <div className="rise-in mt-5 space-y-3 rounded-xl border border-good/30 bg-good/8 p-4">
-              <div className="text-[12px] font-semibold text-good">Shown once — copy it now</div>
+              <div className="text-[12px] font-semibold text-good">Shown once — paste into Health Auto Export</div>
               <div className="flex items-center justify-between gap-3">
                 <code className="min-w-0 break-all font-mono text-[12px] text-paper">
-                  <span className="text-faint">POST </span>
+                  <span className="text-faint">URL: </span>
                   {appleToken.webhookUrl}
                 </code>
                 <CopyButton copied={copied === "url"} onCopy={() => void copy("url", appleToken.webhookUrl)} />
               </div>
               <div className="flex items-center justify-between gap-3">
                 <code className="min-w-0 break-all font-mono text-[12px] text-paper">
-                  <span className="text-faint">Authorization: Bearer </span>
+                  <span className="text-faint">Header Authorization: Bearer </span>
                   {appleToken.token}
                 </code>
                 <CopyButton copied={copied === "token"} onCopy={() => void copy("token", appleToken.token)} />
               </div>
             </div>
           )}
-
-          <div className="mt-5 font-mono text-[11px] text-faint">
-            endpoint <span className="text-muted">{publicUrl}/api/ingest/apple-health</span> · Health Auto Export JSON &amp; custom Shortcuts
-          </div>
         </div>
       </Section>
 
-      {/* Danger zone */}
-      <Section title="Danger zone">
-        <div className="flex flex-col gap-5 rounded-2xl border border-bad/30 bg-bad/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-          <div>
-            <h3 className="text-[14px] text-paper">Wipe all synced health data</h3>
-            <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-muted">
-              Revokes Google tokens and deletes cached metrics, sleep, workouts, MCP sessions and API keys. Your invite stays active.
-            </p>
+      {/* Privacy & data */}
+      <Section title="Privacy & data">
+        <div className="space-y-4">
+          <div className="panel flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <h3 className="text-[14px] font-medium text-paper">Member leaderboard</h3>
+              <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-muted">
+                Share daily highlights (steps, average sleep, active minutes, workouts) with other signed-in members. Never public.
+              </p>
+            </div>
+            <Button pending={savingPrivacy} onClick={() => void toggleLeaderboard()}>
+              {leaderboardVisible ? "Opt out" : "Share highlights"}
+            </Button>
           </div>
-          <Button variant="danger" pending={wiping} icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => void wipe()}>
-            {wiping ? "Wiping" : "Wipe all data"}
-          </Button>
+
+          <div className="flex flex-col gap-5 rounded-2xl border border-bad/30 bg-bad/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+            <div>
+              <h3 className="text-[14px] text-paper">Delete all my data</h3>
+              <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-muted">
+                Disconnects your devices, removes all saved health history, and disconnects AI apps. You can reconnect anytime.
+              </p>
+            </div>
+            <Button variant="danger" pending={wiping} icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => void wipe()}>
+              {wiping ? "Deleting" : "Delete all data"}
+            </Button>
+          </div>
         </div>
       </Section>
     </div>

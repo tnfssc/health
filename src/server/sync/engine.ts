@@ -5,6 +5,8 @@ import type {
   DailyMetric,
   DayDetailResponse,
   IntradayBucket,
+  LeaderboardEntry,
+  LeaderboardResponse,
   OverviewResponse,
   PairedDevice,
   SleepSession,
@@ -101,6 +103,7 @@ export async function getUserProfile(env: AppEnv, userId: string): Promise<UserP
     avatarUrl: u.avatarUrl,
     role: u.role,
     timezone: u.timezone,
+    leaderboardVisible: u.leaderboardVisible !== 0,
     age: profile.age,
     membershipStartDate,
   };
@@ -381,5 +384,148 @@ export async function getOverview(env: AppEnv, userId: string): Promise<Overview
       workoutsTracked: getCount(1),
       sleepNights: getCount(2),
     },
+  };
+}
+
+function formatLeaderboardName(name: string | null, email: string): string {
+  const cleaned = (name ?? "").trim();
+  if (cleaned) {
+    const parts = cleaned.split(/\s+/);
+    if (parts.length === 1) return parts[0]!;
+    return `${parts[0]} ${parts[parts.length - 1]![0]?.toUpperCase() ?? ""}.`;
+  }
+  const handle = email.split("@")[0]?.replace(/[^a-zA-Z0-9]/g, " ").trim() ?? "Member";
+  const first = handle.split(/\s+/)[0] || "Member";
+  return first.charAt(0).toUpperCase() + first.slice(1, 16);
+}
+
+function shiftUtcIso(iso: string, deltaDays: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + deltaDays)).toISOString().slice(0, 10);
+}
+
+function computeStreak(activeDatesDesc: string[], todayIso: string): number {
+  if (activeDatesDesc.length === 0) return 0;
+  const set = new Set(activeDatesDesc);
+  const yesterdayIso = shiftUtcIso(todayIso, -1);
+  let cursor = set.has(todayIso) ? todayIso : set.has(yesterdayIso) ? yesterdayIso : null;
+  if (!cursor) return 0;
+  let streak = 0;
+  while (set.has(cursor)) {
+    streak += 1;
+    cursor = shiftUtcIso(cursor, -1);
+  }
+  return streak;
+}
+
+export async function getLeaderboard(
+  env: AppEnv,
+  viewerUserId: string,
+  rawDays: number,
+): Promise<LeaderboardResponse> {
+  const days = rawDays === 1 ? 1 : rawDays === 30 ? 30 : 7;
+  const toDate = new Date().toISOString().slice(0, 10);
+  const fromDate = shiftUtcIso(toDate, -(days - 1));
+  const streakFrom = shiftUtcIso(toDate, -60);
+
+  const db = getDb(env.DB);
+  const activeUsers = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      avatarUrl: users.avatarUrl,
+      leaderboardVisible: users.leaderboardVisible,
+    })
+    .from(users)
+    .where(eq(users.status, "active"))
+    .all();
+
+  const viewer = activeUsers.find((u) => u.id === viewerUserId);
+  const myVisible = viewer ? viewer.leaderboardVisible !== 0 : true;
+  const participants = activeUsers.filter((u) => u.leaderboardVisible !== 0);
+
+  if (participants.length === 0) {
+    return { days, fromDate, toDate, myVisible, totalMembers: activeUsers.length, entries: [] };
+  }
+
+  const [metricAgg, workoutAgg, streakRows] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT
+         user_id,
+         COALESCE(SUM(COALESCE(steps, 0)), 0) AS steps_total,
+         AVG(CASE WHEN steps IS NOT NULL AND steps > 0 THEN steps END) AS steps_avg,
+         AVG(CASE WHEN sleep_minutes IS NOT NULL AND sleep_minutes > 0 THEN sleep_minutes END) AS sleep_avg,
+         COALESCE(SUM(COALESCE(fat_burn_min, 0) + COALESCE(cardio_min, 0) + COALESCE(peak_min, 0)), 0) AS active_min_total,
+         COUNT(CASE WHEN steps IS NOT NULL AND steps > 0 THEN 1 END) AS days_active
+       FROM daily_metrics
+       WHERE date >= ? AND date <= ?
+       GROUP BY user_id`,
+    ).bind(fromDate, toDate),
+    env.DB.prepare(
+      `SELECT user_id, COUNT(*) AS workouts_count
+       FROM workouts
+       WHERE date >= ? AND date <= ?
+       GROUP BY user_id`,
+    ).bind(fromDate, toDate),
+    env.DB.prepare(
+      `SELECT user_id, date
+       FROM daily_metrics
+       WHERE date >= ? AND date <= ? AND steps IS NOT NULL AND steps > 0
+       ORDER BY date DESC`,
+    ).bind(streakFrom, toDate),
+  ]);
+
+  const metricsByUser = new Map<
+    string,
+    { stepsTotal: number; stepsAvg: number | null; sleepAvgMin: number | null; activeMinutesTotal: number; daysActive: number }
+  >();
+  for (const r of (metricAgg?.results ?? []) as Array<Record<string, unknown>>) {
+    metricsByUser.set(String(r["user_id"]), {
+      stepsTotal: Math.round(Number(r["steps_total"] ?? 0)),
+      stepsAvg: r["steps_avg"] != null ? Math.round(Number(r["steps_avg"])) : null,
+      sleepAvgMin: r["sleep_avg"] != null ? Math.round(Number(r["sleep_avg"])) : null,
+      activeMinutesTotal: Math.round(Number(r["active_min_total"] ?? 0)),
+      daysActive: Number(r["days_active"] ?? 0),
+    });
+  }
+
+  const workoutsByUser = new Map<string, number>();
+  for (const r of (workoutAgg?.results ?? []) as Array<Record<string, unknown>>) {
+    workoutsByUser.set(String(r["user_id"]), Number(r["workouts_count"] ?? 0));
+  }
+
+  const datesByUser = new Map<string, string[]>();
+  for (const r of (streakRows?.results ?? []) as Array<Record<string, unknown>>) {
+    const uid = String(r["user_id"]);
+    const list = datesByUser.get(uid) ?? [];
+    list.push(String(r["date"]));
+    datesByUser.set(uid, list);
+  }
+
+  const entries: LeaderboardEntry[] = participants.map((u) => {
+    const m = metricsByUser.get(u.id);
+    return {
+      userId: u.id,
+      displayName: formatLeaderboardName(u.name, u.email),
+      avatarUrl: u.avatarUrl,
+      isMe: u.id === viewerUserId,
+      stepsTotal: m?.stepsTotal ?? 0,
+      stepsAvg: m?.stepsAvg ?? null,
+      sleepAvgMin: m?.sleepAvgMin ?? null,
+      activeMinutesTotal: m?.activeMinutesTotal ?? 0,
+      workoutsCount: workoutsByUser.get(u.id) ?? 0,
+      daysActive: m?.daysActive ?? 0,
+      streakDays: computeStreak(datesByUser.get(u.id) ?? [], toDate),
+    };
+  });
+
+  return {
+    days,
+    fromDate,
+    toDate,
+    myVisible,
+    totalMembers: activeUsers.length,
+    entries,
   };
 }

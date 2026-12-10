@@ -4,6 +4,7 @@ import type {
   ConnectedSource,
   DailyMetric,
   DayDetailResponse,
+  LeaderboardResponse,
   OAuthSessionSummary,
   OverviewResponse,
   SleepSession,
@@ -37,6 +38,12 @@ export const api = {
       `/api/trends?days=${days}`,
     ),
   workouts: () => jsonFetch<{ workouts: Workout[] }>("/api/workouts"),
+  leaderboard: (days = 7) => jsonFetch<LeaderboardResponse>(`/api/leaderboard?days=${days}`),
+  updatePrivacy: (leaderboardVisible: boolean) =>
+    jsonFetch<{ leaderboardVisible: boolean }>("/api/me/privacy", {
+      method: "PATCH",
+      body: JSON.stringify({ leaderboardVisible }),
+    }),
   sources: () => jsonFetch<{ sources: ConnectedSource[]; publicUrl: string }>("/api/sources"),
   sync: (days = 30, intradayDays = 7) =>
     jsonFetch<{ ok: boolean; results: Array<{ provider: string; ok: boolean; error?: string }> }>(

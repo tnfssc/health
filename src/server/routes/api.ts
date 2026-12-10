@@ -23,6 +23,7 @@ import {
   getConnectedSources,
   getDailyMetricsRange,
   getDayDetail,
+  getLeaderboard,
   getOverview,
   getSleepSessionsWithStages,
   getUserProfile,
@@ -269,6 +270,25 @@ export function registerAuthAndApiRoutes(app: Hono<{ Bindings: AppEnv }>): void 
     if (!user) return c.json({ authenticated: false, user: null });
     const profile = await getUserProfile(c.env, user.id);
     return c.json({ authenticated: true, user: profile });
+  });
+
+  api.patch("/me/privacy", async (c) => {
+    const user = await requireUser(c);
+    if (!user) return c.json({ error: "unauthorized" }, 401);
+    const parsed = z.object({ leaderboardVisible: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: "Invalid request" }, 400);
+    await c.env.DB.prepare("UPDATE users SET leaderboard_visible = ?, updated_at = ? WHERE id = ?")
+      .bind(parsed.data.leaderboardVisible ? 1 : 0, Date.now(), user.id)
+      .run();
+    return c.json({ leaderboardVisible: parsed.data.leaderboardVisible });
+  });
+
+  api.get("/leaderboard", async (c) => {
+    const user = await requireUser(c);
+    if (!user) return c.json({ error: "unauthorized" }, 401);
+    const days = Number(c.req.query("days") ?? 7) || 7;
+    const data = await getLeaderboard(c.env, user.id, days);
+    return c.json(data);
   });
 
   api.get("/overview", async (c) => {

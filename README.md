@@ -18,7 +18,8 @@
   - **Today (Overview):** Daily metrics with 14-day sparklines, paired device battery badge, latest sleep architecture, recent workouts.
   - **What Happened (Day Inspector):** Interactive 24-hour heart rate curve + step bursts + workout windows, minute-level interactive **Sleep Hypnogram** (`Awake / REM / Light / Deep`), and 30-day rolling baseline deltas.
   - **Trends & Correlations:** 7d / 14d / 30d / 90d charts with optional dual-axis metric overlay (e.g. sleep duration vs. HRV/RHR) and body measurement history.
-  - **Workouts:** Filterable workout log with day-timeline drill-down and live TCX export.
+  - **Workouts:** Filterable workout log with day-timeline drill-down and live GPS route export.
+  - **Private Member Leaderboard:** Opt-out collaborative highlights board (steps, average sleep, active minutes, workouts, streaks) visible only to signed-in members.
 - **Single-Tool CLI-Style MCP (`/mcp`)** — Exposes **one read-only tool** `health({ command: string })` instead of dozens of raw wearable endpoints. Supports **OAuth 2.1 (DCR + PKCE S256)** and revocable **Personal API Keys (`hk_...`)**, plus a live interactive CLI playground in the web app.
 - **Pre-Created Invite-Only Auth** — Admins pre-create accounts by email in Cloudflare D1. Web sign-in (`openid email`) is separated from Google Health OAuth so non-invited visitors never touch restricted Google Health scopes.
 - **Multi-Source Normalized Store** — Syncs **Google Health** (Fitbit, Fitbit Air, Pixel Watch) every 30 minutes via Cloudflare Cron, and includes an **Apple Health webhook ingest** (`POST /api/ingest/apple-health`) compatible with *Health Auto Export* and *iOS Shortcuts*.

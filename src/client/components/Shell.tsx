@@ -1,4 +1,4 @@
-import { Activity, CalendarRange, Check, Dumbbell, LogOut, Plug, RefreshCw, Rows3, TrendingUp, X } from "lucide-react";
+import { Activity, CalendarRange, Check, Dumbbell, LogOut, Plug, RefreshCw, Rows3, TrendingUp, Trophy, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UserProfile } from "../../shared/types.ts";
 import { fmtRelative } from "../lib/format.ts";
@@ -12,11 +12,12 @@ export type SyncState = { status: "idle" | "syncing" | "done" | "error"; message
 
 const NAV_ITEMS: Array<{ id: NavTab; label: string; short: string; icon: typeof Activity }> = [
   { id: "overview", label: "Today", short: "Today", icon: Activity },
-  { id: "day", label: "Day Inspector", short: "Day", icon: CalendarRange },
+  { id: "day", label: "Daily", short: "Daily", icon: CalendarRange },
   { id: "trends", label: "Trends", short: "Trends", icon: TrendingUp },
   { id: "workouts", label: "Workouts", short: "Workouts", icon: Dumbbell },
-  { id: "mcp", label: "Connect MCP", short: "MCP", icon: Plug },
-  { id: "sources", label: "Sources", short: "Sources", icon: Rows3 },
+  { id: "leaderboard", label: "Leaderboard", short: "Board", icon: Trophy },
+  { id: "mcp", label: "Connect AI", short: "AI", icon: Plug },
+  { id: "sources", label: "Devices", short: "Devices", icon: Rows3 },
 ];
 
 function Wordmark() {
@@ -61,7 +62,7 @@ function SyncButton({
     <button
       onClick={onSync}
       disabled={busy}
-      title={sync.status === "error" ? sync.message : "Pull the last 30 days from your wearable"}
+      title={sync.status === "error" ? sync.message : "Sync latest data from your device"}
       aria-live="polite"
       className={cx(
         "group inline-flex items-center gap-2 rounded-lg border border-line bg-ink-1 text-[12px] font-medium text-paper transition-colors hover:border-line-strong hover:bg-ink-2 disabled:cursor-progress",
@@ -102,7 +103,6 @@ export function Shell(props: {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] flex-col border-r border-line bg-ink-0 px-4 pb-5 pt-6 lg:flex">
         <div className="px-2">
           <Wordmark />
-          <div className="mt-1.5 font-mono text-[11px] text-faint">health.sharath.page</div>
         </div>
 
         <nav className="mt-9 flex-1 space-y-1" aria-label="Primary">
@@ -197,7 +197,7 @@ export function Shell(props: {
         aria-label="Primary"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink-0/95 px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur-md lg:hidden"
       >
-        <div className="grid grid-cols-6">
+        <div className="grid grid-cols-7">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = props.tab === item.id;
