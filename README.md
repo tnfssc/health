@@ -1,6 +1,6 @@
 <p align="center">
   <a href="./assets/launch.mp4">
-    <img src="./assets/launch-preview.gif" alt="Health — 20s launch demo (click for 1080p MP4)" width="800" />
+    <img src="./assets/launch-preview.gif" alt="Health — 20s launch demo (click for full MP4)" width="440" />
   </a>
 </p>
 
