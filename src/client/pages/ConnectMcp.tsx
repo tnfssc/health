@@ -246,15 +246,15 @@ export function ConnectMcp() {
 
       {/* Playground */}
       <Section title="Playground" meta="exact output your agent receives">
-        <div className="overflow-hidden rounded-2xl border border-rail bg-rail text-rail-ink">
-          <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-rail-line px-3 py-2.5">
+        <div className="overflow-hidden rounded-2xl border border-line bg-ink-1 text-paper">
+          <div className="no-scrollbar flex gap-1.5 overflow-x-auto border-b border-line px-3 py-2.5">
             {QUICK_COMMANDS.map((q) => (
               <button
                 key={q}
                 onClick={() => void runCommand(q)}
                 className={cx(
                   "h-7 shrink-0 rounded-md px-2.5 font-mono text-[11.5px] transition-colors active:scale-[0.97]",
-                  lastRun?.cmd === q ? "bg-rail-2 text-rail-ink" : "text-rail-muted hover:bg-rail-2/70 hover:text-rail-ink",
+                  lastRun?.cmd === q ? "bg-ink-3 text-paper" : "text-muted hover:bg-ink-2 hover:text-paper",
                 )}
               >
                 {q}
@@ -267,7 +267,7 @@ export function ConnectMcp() {
               e.preventDefault();
               void runCommand(command);
             }}
-            className="flex items-center gap-2 border-b border-rail-line px-4 py-2"
+            className="flex items-center gap-2 border-b border-line px-4 py-2"
           >
             <span className="select-none font-mono text-[12px] font-semibold text-signal">health ›</span>
             <input
@@ -290,7 +290,7 @@ export function ConnectMcp() {
               autoComplete="off"
               aria-label="health command"
               placeholder="today · day 2026-12-09 · sleep --stages · trends hrv --days 30"
-              className="h-9 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-rail-ink outline-none placeholder:text-rail-muted/70"
+              className="h-9 min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-paper outline-none placeholder:text-faint"
             />
             <button
               type="submit"
@@ -304,14 +304,14 @@ export function ConnectMcp() {
           <LoadingBar active={running} className="-mt-px" />
           <pre
             className={cx(
-              "max-h-[440px] min-h-[180px] overflow-auto whitespace-pre-wrap px-4 py-4 font-mono text-[12px] leading-[1.7] text-rail-ink/90 transition-opacity duration-200",
+              "max-h-[440px] min-h-[180px] overflow-auto whitespace-pre-wrap bg-ink-0 px-4 py-4 font-mono text-[12px] leading-[1.7] text-paper/90 transition-opacity duration-200",
               running && "opacity-50",
               lastRun && !lastRun.ok && "text-[#fca5a5]",
             )}
           >
             {output || (running ? "" : "Run a command above.")}
           </pre>
-          <div className="flex items-center justify-between border-t border-rail-line px-4 py-2 font-mono text-[11px] text-rail-muted">
+          <div className="flex items-center justify-between border-t border-line px-4 py-2 font-mono text-[11px] text-muted">
             <span>
               {running ? "running…" : lastRun ? `${lastRun.ok ? "ok" : "error"} · ${lastRun.cmd} · ${lastRun.ms}ms` : "idle"}
             </span>
@@ -319,7 +319,7 @@ export function ConnectMcp() {
               <button
                 type="button"
                 onClick={() => void copy("out", output)}
-                className="rounded-md px-2 py-1 font-mono text-[11px] text-rail-muted hover:bg-rail-2 hover:text-rail-ink"
+                className="rounded-md px-2 py-1 font-mono text-[11px] text-muted hover:bg-ink-2 hover:text-paper"
               >
                 {copied === "out" ? "Copied" : "Copy output"}
               </button>
@@ -338,7 +338,7 @@ export function ConnectMcp() {
               onChange={(e) => setKeyName(e.target.value)}
               placeholder="Name it — e.g. Cursor laptop"
               aria-label="Key name"
-              className="h-9.5 min-w-0 flex-1 rounded-lg border border-line-strong bg-ink-1 px-3.5 text-[13px] text-paper outline-none transition-colors placeholder:text-faint focus:border-rail"
+              className="h-9.5 min-w-0 flex-1 rounded-lg border border-line-strong bg-ink-1 px-3.5 text-[13px] text-paper outline-none transition-colors placeholder:text-faint focus:border-paper/50"
             />
             <Button type="submit" pending={creating} disabled={!keyName.trim()} icon={<Plus className="h-3.5 w-3.5" />}>
               Create

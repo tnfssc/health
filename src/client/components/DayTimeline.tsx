@@ -144,7 +144,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
               )}
             </span>
             <span className="flex items-center gap-1.5 text-muted">
-              <span className="h-2 w-2 rounded-[2px] bg-paper/40" />
+              <span className="h-2 w-2 rounded-[2px] bg-steps" />
               <span className="text-paper">{fmtNumber(hb.steps ?? 0)}</span> steps
             </span>
             {hbBand && (
@@ -195,7 +195,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           </defs>
 
           {/* Night shading 00–06 */}
-          <rect x={x(0)} y={hrTop} width={x(360) - x(0)} height={axisTop - hrTop} fill="var(--color-ink-2)" opacity={0.55} />
+          <rect x={x(0)} y={hrTop} width={x(360) - x(0)} height={axisTop - hrTop} fill="var(--color-ink-0)" opacity={0.5} />
 
           {/* Workout windows: hatched lane on top + faint column through the plot */}
           {bands.map((b) => {
@@ -250,7 +250,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
                 height={h}
                 rx={Math.min(1.5, barW / 2)}
                 fill="var(--color-steps)"
-                opacity={hover === i ? 0.95 : hover !== null ? 0.3 : 0.6}
+                opacity={hover === i ? 1 : hover !== null ? 0.3 : 0.78}
               />
             );
           })}
@@ -301,7 +301,7 @@ export function DayTimeline({ buckets, workouts }: { buckets: IntradayBucket[]; 
           <span className="h-2 w-3.5 rounded-[2px] bg-hr/25" /> min–max
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-[2px] bg-paper/40" /> Steps / 15 min
+          <span className="h-2 w-2 rounded-[2px] bg-steps" /> Steps / 15 min
         </span>
         {bands.length > 0 && (
           <span className="flex items-center gap-1.5">

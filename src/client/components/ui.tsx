@@ -81,10 +81,10 @@ export function Button({
         "group/btn relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium",
         "transition-[background-color,border-color,color,transform,opacity] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100",
         size === "sm" ? "h-8 px-3 text-[12.5px]" : "h-9.5 px-4 text-[13px]",
-        variant === "primary" && "bg-rail text-rail-ink hover:bg-rail-2",
+        variant === "primary" && "bg-paper text-ink-0 hover:bg-[#e8e8ec]",
         variant === "ghost" && "border border-line-strong bg-ink-1 text-paper hover:bg-ink-2",
         variant === "quiet" && "text-muted hover:bg-ink-2 hover:text-paper",
-        variant === "danger" && "border border-bad/30 bg-ink-1 text-bad hover:bg-bad/8",
+        variant === "danger" && "border border-bad/35 bg-ink-1 text-[#f87171] hover:bg-bad/12",
         className,
       )}
     >
@@ -149,7 +149,7 @@ export function Segmented<T extends string | number>(props: {
             onClick={() => props.onChange(o.value)}
             className={cx(
               "h-7.5 shrink-0 rounded-md px-3 text-[12.5px] font-medium transition-colors duration-150",
-              active ? "bg-ink-1 text-paper shadow-[0_1px_2px_rgba(18,34,43,0.08)]" : "text-muted hover:text-paper",
+              active ? "bg-ink-3 text-paper" : "text-muted hover:text-paper",
             )}
           >
             {o.label}
@@ -249,7 +249,7 @@ export function EmptyNote({ children, className }: { children: ReactNode; classN
 
 export function InlineError({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-bad/25 bg-bad/6 px-3.5 py-2.5 text-[13px] text-bad">
+    <div className="flex items-start gap-2.5 rounded-xl border border-bad/30 bg-bad/10 px-3.5 py-2.5 text-[13px] text-[#fca5a5]">
       <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-bad" aria-hidden />
       <span>{children}</span>
     </div>

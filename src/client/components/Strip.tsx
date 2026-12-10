@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { cx } from "./ui.tsx";
 
 /**
- * Ruled daylight timing sheet: one crisp white container divided by 1px stone hairlines.
+ * Ruled black-mode timing sheet: one crisp carbon container divided by 1px hairlines.
  */
 export function Strip({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) {
   return (

@@ -213,7 +213,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
               ) : (
                 <a
                   href="/sources/google-health/connect"
-                  className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-rail px-4.5 text-[13px] font-semibold text-rail-ink transition-colors hover:bg-rail-2 active:scale-[0.98]"
+                  className="inline-flex h-9.5 items-center gap-2 rounded-lg bg-paper px-4.5 text-[13px] font-semibold text-ink-0 transition-colors hover:bg-paper/90 active:scale-[0.98]"
                 >
                   Connect Google Health <ArrowUpRight className="h-4 w-4" />
                 </a>
@@ -305,7 +305,7 @@ export function Sources({ onDataChanged, initialError }: { onDataChanged: () => 
 
       {/* Danger zone */}
       <Section title="Danger zone">
-        <div className="flex flex-col gap-5 rounded-2xl border border-[rgb(224_99_79/0.22)] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div className="flex flex-col gap-5 rounded-2xl border border-bad/30 bg-bad/5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div>
             <h3 className="text-[14px] text-paper">Wipe all synced health data</h3>
             <p className="mt-1 max-w-lg text-[13px] leading-relaxed text-muted">

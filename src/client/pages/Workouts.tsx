@@ -108,11 +108,11 @@ export function Workouts({ onInspectDate, version }: { onInspectDate: (date: str
                 onClick={() => setFilter(t)}
                 className={cx(
                   "inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border px-3 text-[12.5px] font-medium transition-colors duration-150 active:scale-[0.98]",
-                  active ? "border-rail bg-rail text-rail-ink" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
+                  active ? "border-paper bg-paper text-ink-0" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
                 )}
               >
                 {t === "ALL" ? "All" : titleCase(t)}
-                <span className={cx("font-mono text-[11px] tabular", active ? "text-rail-muted" : "text-faint")}>
+                <span className={cx("font-mono text-[11px] tabular", active ? "text-ink-0/65" : "text-faint")}>
                   {t === "ALL" ? list.length : counts.get(t)}
                 </span>
               </button>

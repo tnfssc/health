@@ -1,75 +1,75 @@
 @import "tailwindcss";
 
 /*
- * Health — Daylight Swiss Athletic Timing tokens (see DESIGN.md).
- * Warm chalk ground, crisp white data sheets, committed slate-navy rail,
- * vermilion active detent, and daylight-calibrated CVD-safe data hues.
+ * Health — True Black Mode (OLED #000000 + Swiss Athletic Precision).
+ * Pure black ground, crisp #0b0b0d surfaces with #1f1f24 hairlines,
+ * pure white ink, and #ff4d2d vermilion active detent.
  */
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
-  /* Daylight ground & surfaces */
-  --color-ink-0: #f5f4ef;
-  --color-ink-1: #ffffff;
-  --color-ink-2: #eeece5;
-  --color-ink-3: #e3e0d6;
+  /* True OLED Black ground & stepped carbon surfaces */
+  --color-ink-0: #000000;
+  --color-ink-1: #0b0b0d;
+  --color-ink-2: #141417;
+  --color-ink-3: #1e1e23;
 
-  /* Committed navigation rail */
-  --color-rail: #12222b;
-  --color-rail-2: #1c313d;
-  --color-rail-line: rgb(245 244 239 / 0.1);
-  --color-rail-ink: #f5f4ef;
-  --color-rail-muted: #93a7b4;
+  /* Navigation rail (true black with crisp hairline) */
+  --color-rail: #000000;
+  --color-rail-2: #141417;
+  --color-rail-line: #1d1d22;
+  --color-rail-ink: #ffffff;
+  --color-rail-muted: #8a8a94;
 
   /* Hairlines & text ink */
-  --color-line: #e4e2d9;
-  --color-line-strong: #cfcbc0;
-  --color-paper: #14181b;
-  --color-muted: #525c64;
-  --color-faint: #6c7680;
+  --color-line: #1d1d22;
+  --color-line-strong: #2e2e36;
+  --color-paper: #ffffff;
+  --color-muted: #9a9aa4;
+  --color-faint: #6c6c76;
 
-  /* Signal accent (vermilion detent & active markers) */
-  --color-signal: #e54d2e;
+  /* Signal accent (vermilion detent) */
+  --color-signal: #ff4d2d;
   --color-signal-ink: #ffffff;
 
-  /* Daylight data series */
-  --color-hr: #dc4528;
-  --color-steps: #16804d;
-  --color-sleep: #2563eb;
-  --color-hrv: #0e7c7b;
-  --color-spo2: #0369a1;
-  --color-energy: #c2780a;
-  --color-zones: #d95d2b;
-  --color-resp: #0891b2;
-  --color-temp: #be185d;
+  /* High-contrast black-mode data series */
+  --color-hr: #ff4d3d;
+  --color-steps: #22c55e;
+  --color-sleep: #3b82f6;
+  --color-hrv: #14b8a6;
+  --color-spo2: #38bdf8;
+  --color-energy: #f59e0b;
+  --color-zones: #fb923c;
+  --color-resp: #22d3ee;
+  --color-temp: #f472b6;
 
   /* Sleep stages */
-  --color-awake: #d97706;
-  --color-rem: #0d9488;
+  --color-awake: #f59e0b;
+  --color-rem: #14b8a6;
   --color-light: #60a5fa;
-  --color-deep: #1d4ed8;
+  --color-deep: #2563eb;
 
   /* Status */
-  --color-good: #16804d;
-  --color-warn: #c2780a;
-  --color-bad: #dc2626;
+  --color-good: #22c55e;
+  --color-warn: #f59e0b;
+  --color-bad: #ef4444;
 
   --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
   :root {
-    color-scheme: light;
+    color-scheme: dark;
     -webkit-tap-highlight-color: transparent;
   }
 
   html {
-    background: var(--color-ink-0);
+    background: #000000;
   }
 
   body {
-    background: var(--color-ink-0);
+    background: #000000;
     color: var(--color-paper);
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
@@ -80,8 +80,8 @@
   }
 
   ::selection {
-    background: rgb(229 77 46 / 0.16);
-    color: var(--color-paper);
+    background: rgb(255 77 45 / 0.28);
+    color: #ffffff;
   }
 
   a {
@@ -101,26 +101,32 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-signal);
+    outline: 1.5px solid var(--color-signal);
     outline-offset: 2px;
-    border-radius: 6px;
+    border-radius: 8px;
   }
 
-  /* Custom slim scrollbars from palette */
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+    opacity: 0.65;
+    cursor: pointer;
+  }
+
+  /* Custom slim scrollbars for pure black */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: transparent;
+    background: #000000;
   }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-line-strong);
+    background: #27272d;
     border-radius: 999px;
-    border: 2px solid var(--color-ink-0);
+    border: 2px solid #000000;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-faint);
+    background: #3f3f48;
   }
 }
 
@@ -159,7 +165,7 @@
   position: relative;
   overflow: hidden;
   border-radius: 6px;
-  background: #e9e6dd;
+  background: #141418;
   &::after {
     content: "";
     position: absolute;
@@ -168,7 +174,7 @@
     background: linear-gradient(
       90deg,
       transparent 0%,
-      rgb(255 255 255 / 0.55) 50%,
+      rgb(255 255 255 / 0.06) 50%,
       transparent 100%
     );
     animation: skel-sweep 1.5s var(--ease-out-soft) infinite;
@@ -218,13 +224,12 @@
   }
 }
 
-/* Stale content dims gently instead of collapsing. */
 .stale {
   transition: opacity 220ms ease, filter 220ms ease;
 }
 .stale[data-stale="true"] {
-  opacity: 0.52;
-  filter: saturate(0.75);
+  opacity: 0.48;
+  filter: saturate(0.7);
   transition-delay: 140ms;
 }
 
@@ -239,7 +244,7 @@
   }
 }
 .rise-in {
-  animation: rise-in 260ms var(--ease-out-soft) both;
+  animation: rise-in 240ms var(--ease-out-soft) both;
 }
 
 @keyframes pop {
@@ -256,14 +261,14 @@
   }
 }
 .pop {
-  animation: pop 240ms var(--ease-out-soft) both;
+  animation: pop 220ms var(--ease-out-soft) both;
 }
 
 /* Hatched fill for workout windows */
 .hatch {
   background-image: repeating-linear-gradient(
     135deg,
-    rgb(229 77 46 / 0.16) 0 1px,
+    rgb(255 77 45 / 0.24) 0 1px,
     transparent 1px 5px
   );
 }
@@ -276,17 +281,17 @@
 }
 
 ::view-transition-old(page) {
-  animation: vt-fade-out 130ms ease-in both;
+  animation: vt-fade-out 120ms ease-in both;
 }
 ::view-transition-new(page) {
-  animation: vt-rise-in 280ms var(--ease-out-soft) both;
+  animation: vt-rise-in 260ms var(--ease-out-soft) both;
 }
 
 ::view-transition-group(hero-date),
 ::view-transition-group(sleep-hero),
 ::view-transition-group(nav-indicator),
 ::view-transition-group(nav-indicator-m) {
-  animation-duration: 320ms;
+  animation-duration: 280ms;
   animation-timing-function: var(--ease-out-soft);
 }
 ::view-transition-old(hero-date),
@@ -299,28 +304,28 @@
 
 html[data-vt="day"]::view-transition-old(page),
 html[data-vt="day"]::view-transition-new(page) {
-  animation-duration: 110ms;
+  animation-duration: 100ms;
 }
 html[data-vt="day"] .vt-sleep-hero {
   view-transition-name: none !important;
 }
 html[data-vt-dir="forward"]::view-transition-old(day-body) {
-  animation: vt-out-left 150ms ease-in both;
+  animation: vt-out-left 140ms ease-in both;
 }
 html[data-vt-dir="forward"]::view-transition-new(day-body) {
-  animation: vt-in-right 280ms var(--ease-out-soft) both;
+  animation: vt-in-right 260ms var(--ease-out-soft) both;
 }
 html[data-vt-dir="back"]::view-transition-old(day-body) {
-  animation: vt-out-right 150ms ease-in both;
+  animation: vt-out-right 140ms ease-in both;
 }
 html[data-vt-dir="back"]::view-transition-new(day-body) {
-  animation: vt-in-left 280ms var(--ease-out-soft) both;
+  animation: vt-in-left 260ms var(--ease-out-soft) both;
 }
 html[data-vt-dir="none"]::view-transition-old(day-body) {
-  animation: vt-fade-out 110ms ease-in both;
+  animation: vt-fade-out 100ms ease-in both;
 }
 html[data-vt-dir="none"]::view-transition-new(day-body) {
-  animation: vt-rise-in 240ms var(--ease-out-soft) both;
+  animation: vt-rise-in 220ms var(--ease-out-soft) both;
 }
 
 @keyframes vt-fade-out {
@@ -331,31 +336,31 @@ html[data-vt-dir="none"]::view-transition-new(day-body) {
 @keyframes vt-rise-in {
   from {
     opacity: 0;
-    transform: translateY(7px);
+    transform: translateY(6px);
   }
 }
 @keyframes vt-out-left {
   to {
     opacity: 0;
-    transform: translateX(-22px);
+    transform: translateX(-20px);
   }
 }
 @keyframes vt-in-right {
   from {
     opacity: 0;
-    transform: translateX(28px);
+    transform: translateX(26px);
   }
 }
 @keyframes vt-out-right {
   to {
     opacity: 0;
-    transform: translateX(22px);
+    transform: translateX(20px);
   }
 }
 @keyframes vt-in-left {
   from {
     opacity: 0;
-    transform: translateX(-28px);
+    transform: translateX(-26px);
   }
 }
 

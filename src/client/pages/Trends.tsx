@@ -1,4 +1,4 @@
-import { ArrowUpRight, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { BodyMeasurement, DailyMetric } from "../../shared/types.ts";
 import { TrendsSkeleton } from "../components/Skeletons.tsx";
@@ -137,8 +137,8 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
                 if (overlayKey === m.key) setOverlayKey("none");
               }}
               className={cx(
-                "inline-flex h-8 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[12px] transition-colors duration-150 active:scale-[0.97]",
-                active ? "border-line-strong bg-ink-2 text-paper" : "border-line text-muted hover:text-paper",
+                "inline-flex h-8 shrink-0 items-center gap-2 rounded-lg border px-3 text-[12px] font-medium transition-colors duration-150 active:scale-[0.97]",
+                active ? "border-paper/40 bg-ink-2 text-paper" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
               )}
             >
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: m.color }} />
@@ -208,21 +208,29 @@ export function Trends({ onInspectDate, version }: { onInspectDate: (date: strin
                   Inspect
                 </Button>
               )}
-              <label className="flex h-8 items-center gap-2 rounded-full border border-line pl-3.5 pr-1 text-[12px] text-muted">
-                Compare
-                <select
-                  value={overlayKey}
-                  onChange={(e) => setOverlayKey(e.target.value)}
-                  className="h-7 rounded-full bg-ink-2 px-2 text-[12px] text-paper outline-none"
-                >
-                  <option value="none">—</option>
-                  {METRICS.filter((m) => m.key !== primaryKey).map((m) => (
-                    <option key={m.key} value={m.key}>
-                      {m.label}
+              <div className="inline-flex items-center gap-2">
+                <label htmlFor="trends-compare" className="text-[12px] text-muted">
+                  Compare
+                </label>
+                <div className="relative inline-flex items-center">
+                  <select
+                    id="trends-compare"
+                    value={overlayKey}
+                    onChange={(e) => setOverlayKey(e.target.value)}
+                    className="h-8 appearance-none rounded-lg border border-line-strong bg-ink-2 pl-3 pr-8 text-[12px] font-medium text-paper outline-none transition-colors hover:border-paper/35 focus-visible:border-signal"
+                  >
+                    <option value="none" className="bg-[#0b0b0d] text-white">
+                      None
                     </option>
-                  ))}
-                </select>
-              </label>
+                    {METRICS.filter((m) => m.key !== primaryKey).map((m) => (
+                      <option key={m.key} value={m.key} className="bg-[#0b0b0d] text-white">
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-muted" />
+                </div>
+              </div>
             </div>
           </div>
 

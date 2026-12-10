@@ -141,7 +141,7 @@ export function DayInspector({
           </h1>
         </div>
 
-        <div className="flex items-center gap-1 self-start rounded-full border border-line p-[3px] md:self-auto">
+        <div className="flex items-center gap-1 self-start rounded-xl border border-line bg-ink-1 p-[3px] md:self-auto">
           <button
             onClick={() => step(-1)}
             aria-label="Previous day"
@@ -183,7 +183,7 @@ export function DayInspector({
                 aria-pressed={active}
                 className={cx(
                   "relative flex h-14 w-11 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border transition-colors duration-150 active:scale-95",
-                  active ? "border-rail bg-rail text-rail-ink" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
+                  active ? "border-paper bg-paper font-semibold text-ink-0" : "border-line bg-ink-1 text-muted hover:border-line-strong hover:text-paper",
                 )}
               >
                 <span className="font-mono text-[9.5px] uppercase tracking-[0.08em]">{fmtWeekday(d).slice(0, 2)}</span>

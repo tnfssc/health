@@ -193,15 +193,15 @@ export function BootSkeleton({ authedHint }: { authedHint: boolean }) {
   }
   return (
     <div className="min-h-dvh bg-ink-0">
-      <aside className="fixed inset-y-0 left-0 hidden w-[236px] space-y-4 bg-rail px-5 pt-6 lg:block">
-        <div className="h-7 w-28 rounded-md bg-rail-2" />
+      <aside className="fixed inset-y-0 left-0 hidden w-[236px] space-y-4 border-r border-line bg-ink-0 px-5 pt-6 lg:block">
+        <div className="h-7 w-28 rounded-md bg-ink-2" />
         <div className="space-y-2.5 pt-8">
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="h-9 w-full rounded-lg bg-rail-2/50" />
+            <div key={i} className="h-9 w-full rounded-lg bg-ink-1" />
           ))}
         </div>
       </aside>
-      <div className="h-14 bg-rail lg:hidden" />
+      <div className="h-14 border-b border-line bg-ink-0 lg:hidden" />
       <main className="lg:pl-[236px]">
         <div className="mx-auto max-w-[1100px] px-4 pt-7 sm:px-8 lg:px-12 lg:pt-10">
           <OverviewSkeleton />

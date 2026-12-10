@@ -1,18 +1,20 @@
 <p align="center">
-  <img src="./public/og.png" alt="Health — personal biometric instrument" width="760" />
+  <a href="./assets/launch.mp4">
+    <img src="./assets/launch-preview.gif" alt="Health — 20s launch demo (click for 1080p MP4)" width="800" />
+  </a>
 </p>
 
 <h1 align="center">Health</h1>
 <p align="center">
   A private, invite-only wearable health explorer &amp; single-tool CLI-style MCP server running on <strong>Cloudflare Workers + D1</strong>.<br/>
-  Live at <a href="https://health.sharath.page"><code>health.sharath.page</code></a>
+  Live at <a href="https://health.sharath.page"><code>health.sharath.page</code></a> · <a href="./assets/launch.mp4">Watch 1080p launch video (MP4)</a>
 </p>
 
 ---
 
 ## Highlights
 
-- **Bespoke Biometric Web Explorer** — Mobile-first Swiss-instrument dark UI (`Instrument Serif` + `Geist` + `Geist Mono`), custom lightweight SVG visualizations (zero heavy chart deps), View Transitions API (`document.startViewTransition`), read-through prefetch cache, and layout-matched shimmer skeletons.
+- **True Black Biometric Explorer** — Mobile-first True Black Swiss Athletic UI (`#000000` OLED ground, `Plus Jakarta Sans` + `JetBrains Mono`, Open Dial brand mark), bespoke lightweight SVG visualizations (zero heavy chart deps), View Transitions API (`document.startViewTransition`), read-through prefetch cache, and layout-matched shimmer skeletons.
   - **Today (Overview):** Daily metrics with 14-day sparklines, paired device battery badge, latest sleep architecture, recent workouts.
   - **What Happened (Day Inspector):** Interactive 24-hour heart rate curve + step bursts + workout windows, minute-level interactive **Sleep Hypnogram** (`Awake / REM / Light / Deep`), and 30-day rolling baseline deltas.
   - **Trends & Correlations:** 7d / 14d / 30d / 90d charts with optional dual-axis metric overlay (e.g. sleep duration vs. HRV/RHR) and body measurement history.
