@@ -34,6 +34,19 @@ Personal wearable health explorer & single-tool CLI-style MCP server running on 
 - `pnpm deploy` — deploy to `https://health.sharath.page` via `cf deploy` (pass `--prebuilt --secrets-file .tmp/cf-health-secrets.json` when updating secrets)
 - `pnpm user:add <email> [admin]` / `pnpm user:list` / `pnpm user:disable <email>` — manage pre-created invite-only users in D1
 
+## Inviting a User
+
+When asked to invite someone by email (e.g., `<email> invite this guy`), always add them directly to production Cloudflare D1 (`health-db`) for `https://health.sharath.page` — **not** Google Cloud OAuth test users or GitHub:
+
+```sh
+CI=1 pnpm user:add <email> < /dev/null && CI=1 pnpm user:list < /dev/null
+```
+
+- `scripts/user-admin.ts` runs `cf d1 query` against production D1 (`aef7811f-4033-4972-a707-675cff5b4ca9`) to upsert the user with `role = 'user'` (or `admin` if passed) and `status = 'active'`.
+- Always pass `CI=1` and `< /dev/null` in agent shells so `pnpm`/`cf` run non-interactively without prompting.
+- Once active, the user can sign in immediately at `https://health.sharath.page` with Google, connect their wearable under **Devices** (clicking **Advanced → Continue** if Google shows the unverified-app warning), and appear on the private opt-out **Leaderboard**.
+- Make sure local `main` is up to date with `origin/main` before running ops commands.
+
 ## Rules
 
 - Never log or return OAuth tokens, client secrets, API keys, ingest tokens, or encryption keys.

@@ -9,16 +9,24 @@ All Cloudflare operations use **`cf` (`cloudflare-cf`, managed by `mise`)** and 
 
 ## Invite-Only User Management
 
-Accounts are pre-created in D1 (`health-db`, ID `aef7811f-4033-4972-a707-675cff5b4ca9`):
+Accounts are pre-created in production Cloudflare D1 (`health-db`, ID `aef7811f-4033-4972-a707-675cff5b4ca9`). When asked to invite someone by email, run this directly (no Google Cloud Console step needed):
 
 ```sh
-pnpm user:add friend@gmail.com          # grant standard user access
-pnpm user:add owner@gmail.com admin     # grant admin role
-pnpm user:list                          # list all users and status
-pnpm user:disable friend@gmail.com      # revoke access (blocks web & MCP immediately)
+CI=1 pnpm user:add friend@gmail.com < /dev/null && CI=1 pnpm user:list < /dev/null
 ```
 
-Pass `--local` to target local D1 simulation.
+Full command reference:
+
+```sh
+CI=1 pnpm user:add friend@gmail.com < /dev/null          # grant standard user access
+CI=1 pnpm user:add owner@gmail.com admin < /dev/null     # grant admin role
+CI=1 pnpm user:list < /dev/null                          # list all users and status
+CI=1 pnpm user:disable friend@gmail.com < /dev/null      # revoke access (blocks web & MCP immediately)
+```
+
+Pass `--local` to target local D1 simulation. Use `CI=1` and `< /dev/null` in non-interactive shells so `pnpm`/`cf` never hang on prompts.
+
+Once active in D1, the user can sign in right away at `https://health.sharath.page` with Google, connect their device under **Devices** (click **Advanced → Continue** if the Google OAuth app is unverified), and appear on the private **Leaderboard** (opt-out anytime).
 
 ## Database Migrations
 
