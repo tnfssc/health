@@ -26,9 +26,9 @@ import {
   getLeaderboard,
   getOverview,
   getSleepSessionsWithStages,
-  getUserProfile,
   getWorkoutsList,
   syncUserSources,
+  toUserProfile,
 } from "../sync/engine.ts";
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
@@ -268,8 +268,7 @@ export function registerAuthAndApiRoutes(app: Hono<{ Bindings: AppEnv }>): void 
   api.get("/me", async (c) => {
     const user = await requireUser(c);
     if (!user) return c.json({ authenticated: false, user: null });
-    const profile = await getUserProfile(c.env, user.id);
-    return c.json({ authenticated: true, user: profile });
+    return c.json({ authenticated: true, user: toUserProfile(user) });
   });
 
   api.patch("/me/privacy", async (c) => {
@@ -294,7 +293,7 @@ export function registerAuthAndApiRoutes(app: Hono<{ Bindings: AppEnv }>): void 
   api.get("/overview", async (c) => {
     const user = await requireUser(c);
     if (!user) return c.json({ error: "unauthorized" }, 401);
-    const data = await getOverview(c.env, user.id);
+    const data = await getOverview(c.env, user.id, toUserProfile(user));
     return c.json(data);
   });
 
@@ -310,10 +309,12 @@ export function registerAuthAndApiRoutes(app: Hono<{ Bindings: AppEnv }>): void 
     const user = await requireUser(c);
     if (!user) return c.json({ error: "unauthorized" }, 401);
     const days = Math.min(Math.max(Number(c.req.query("days") ?? 30) || 30, 7), 90);
-    const rows = (await getDailyMetricsRange(c.env, user.id, { limit: days })).reverse();
-    const sleep = await getSleepSessionsWithStages(c.env, user.id, { limit: Math.min(days, 30) });
-    const body = await getBodyMeasurements(c.env, user.id);
-    return c.json({ days: rows, sleepSessions: sleep, body });
+    const [rawDays, sleep, body] = await Promise.all([
+      getDailyMetricsRange(c.env, user.id, { limit: days }),
+      getSleepSessionsWithStages(c.env, user.id, { limit: Math.min(days, 30), includeStages: false }),
+      getBodyMeasurements(c.env, user.id),
+    ]);
+    return c.json({ days: rawDays.reverse(), sleepSessions: sleep, body });
   });
 
   api.get("/workouts", async (c) => {

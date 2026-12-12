@@ -330,13 +330,14 @@ export async function runHealthCli(
   if (cmd === "sleep") {
     const dateArg = args[0] && /^\d{4}-\d{2}-\d{2}$/.test(args[0]) ? args[0] : undefined;
     const limit = Math.min(Math.max(Number(flags["days"] ?? 7) || 7, 1), 30);
+    const includeStages = Boolean(flags["stages"]) || Boolean(dateArg);
     const sessions = await getSleepSessionsWithStages(env, userId, {
       date: dateArg,
       limit: dateArg ? 4 : limit,
+      includeStages: asJson || includeStages,
     });
     if (asJson) return JSON.stringify({ sleepSessions: sessions }, null, 2);
     if (sessions.length === 0) return "No sleep sessions found.";
-    const includeStages = Boolean(flags["stages"]) || Boolean(dateArg);
     return sessions
       .map((s) => {
         const eff =

@@ -127,7 +127,18 @@ export async function ingestAppleHealthPayload(
           spo2_avg = COALESCE(excluded.spo2_avg, daily_metrics.spo2_avg),
           resp_rate = COALESCE(excluded.resp_rate, daily_metrics.resp_rate),
           sleep_minutes = COALESCE(excluded.sleep_minutes, daily_metrics.sleep_minutes),
-          updated_at = excluded.updated_at`,
+          updated_at = excluded.updated_at
+        WHERE COALESCE(excluded.steps, daily_metrics.steps) IS NOT daily_metrics.steps
+           OR COALESCE(excluded.distance_m, daily_metrics.distance_m) IS NOT daily_metrics.distance_m
+           OR COALESCE(excluded.active_kcal, daily_metrics.active_kcal) IS NOT daily_metrics.active_kcal
+           OR COALESCE(excluded.hr_avg, daily_metrics.hr_avg) IS NOT daily_metrics.hr_avg
+           OR COALESCE(excluded.hr_min, daily_metrics.hr_min) IS NOT daily_metrics.hr_min
+           OR COALESCE(excluded.hr_max, daily_metrics.hr_max) IS NOT daily_metrics.hr_max
+           OR COALESCE(excluded.resting_hr, daily_metrics.resting_hr) IS NOT daily_metrics.resting_hr
+           OR COALESCE(excluded.hrv_ms, daily_metrics.hrv_ms) IS NOT daily_metrics.hrv_ms
+           OR COALESCE(excluded.spo2_avg, daily_metrics.spo2_avg) IS NOT daily_metrics.spo2_avg
+           OR COALESCE(excluded.resp_rate, daily_metrics.resp_rate) IS NOT daily_metrics.resp_rate
+           OR COALESCE(excluded.sleep_minutes, daily_metrics.sleep_minutes) IS NOT daily_metrics.sleep_minutes`,
       ).bind(
         userId,
         date,
@@ -165,7 +176,9 @@ export async function ingestAppleHealthPayload(
         ON CONFLICT(user_id, source, external_id) DO UPDATE SET
           calories_kcal = COALESCE(excluded.calories_kcal, workouts.calories_kcal),
           distance_m = COALESCE(excluded.distance_m, workouts.distance_m),
-          updated_at = excluded.updated_at`,
+          updated_at = excluded.updated_at
+        WHERE COALESCE(excluded.calories_kcal, workouts.calories_kcal) IS NOT workouts.calories_kcal
+           OR COALESCE(excluded.distance_m, workouts.distance_m) IS NOT workouts.distance_m`,
       ).bind(
         id,
         userId,

@@ -65,9 +65,11 @@ export async function authenticateMcpBearer(
     if (!keyRow) return null;
     const user = await db.select().from(users).where(eq(users.id, keyRow.userId)).get();
     if (!user || user.status !== "active") return null;
-    await env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?")
-      .bind(now, keyRow.id)
-      .run();
+    if (!keyRow.lastUsedAt || now - keyRow.lastUsedAt > 60 * 60 * 1000) {
+      await env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?")
+        .bind(now, keyRow.id)
+        .run();
+    }
     return { userId: user.id, authType: "api_key" };
   }
 

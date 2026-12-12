@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lte } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import type {
   BodyMeasurement,
   ConnectedSource,
@@ -27,6 +27,27 @@ import {
 } from "../db/schema.ts";
 import type { AppEnv } from "../env.ts";
 import { syncGoogleHealthSource } from "../providers/google-health.ts";
+import { dedupeIntradayBuckets } from "./diff.ts";
+
+async function syncSingleGoogleSource(
+  env: AppEnv,
+  s: typeof dataSources.$inferSelect,
+  options: { days?: number; intradayDays?: number },
+): Promise<{ provider: string; ok: boolean; detail?: unknown; error?: string }> {
+  try {
+    const detail = await syncGoogleHealthSource(env, s.userId, s, options);
+    return { provider: s.provider, ok: true, detail };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Sync failed";
+    const nextStatus = err instanceof GoogleGrantRevokedError ? "revoked" : s.status;
+    await env.DB.prepare(
+      "UPDATE data_sources SET status = ?, last_sync_status = 'error', last_sync_error = ?, updated_at = ? WHERE id = ?",
+    )
+      .bind(nextStatus, message, Date.now(), s.id)
+      .run();
+    return { provider: s.provider, ok: false, error: message };
+  }
+}
 
 export async function syncUserSources(
   env: AppEnv,
@@ -43,19 +64,7 @@ export async function syncUserSources(
   const results: Array<{ provider: string; ok: boolean; detail?: unknown; error?: string }> = [];
   for (const s of sources) {
     if (s.provider !== "google_health") continue;
-    try {
-      const detail = await syncGoogleHealthSource(env, userId, s, options);
-      results.push({ provider: s.provider, ok: true, detail });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Sync failed";
-      const nextStatus = err instanceof GoogleGrantRevokedError ? "revoked" : s.status;
-      await env.DB.prepare(
-        "UPDATE data_sources SET status = ?, last_sync_status = 'error', last_sync_error = ?, updated_at = ? WHERE id = ?",
-      )
-        .bind(nextStatus, message, Date.now(), s.id)
-        .run();
-      results.push({ provider: s.provider, ok: false, error: message });
-    }
+    results.push(await syncSingleGoogleSource(env, s, options));
   }
   return results;
 }
@@ -69,8 +78,8 @@ export async function syncAllActiveUsersCron(env: AppEnv): Promise<void> {
     .all();
 
   for (const s of activeSources) {
-    // Incremental sync: 7 days daily + 3 days intraday keeps cron super fast and light on quota
-    await syncUserSources(env, s.userId, { days: 7, intradayDays: 3 }).catch(() => {});
+    // Incremental sync: 7 days daily + 2 days intraday with diff-before-write keeps D1 writes minimal
+    await syncSingleGoogleSource(env, s, { days: 7, intradayDays: 2 }).catch(() => {});
   }
 }
 
@@ -83,10 +92,7 @@ function parseJson<T>(raw: string | null | undefined, fallback: T): T {
   }
 }
 
-export async function getUserProfile(env: AppEnv, userId: string): Promise<UserProfile | null> {
-  const db = getDb(env.DB);
-  const u = await db.select().from(users).where(eq(users.id, userId)).get();
-  if (!u || u.status !== "active") return null;
+export function toUserProfile(u: typeof users.$inferSelect): UserProfile {
   const profile = parseJson<{
     age?: number;
     membershipStartDate?: { year?: number; month?: number; day?: number };
@@ -107,6 +113,13 @@ export async function getUserProfile(env: AppEnv, userId: string): Promise<UserP
     age: profile.age,
     membershipStartDate,
   };
+}
+
+export async function getUserProfile(env: AppEnv, userId: string): Promise<UserProfile | null> {
+  const db = getDb(env.DB);
+  const u = await db.select().from(users).where(eq(users.id, userId)).get();
+  if (!u || u.status !== "active") return null;
+  return toUserProfile(u);
 }
 
 export async function getConnectedSources(env: AppEnv, userId: string): Promise<ConnectedSource[]> {
@@ -175,7 +188,7 @@ export async function getDailyMetricsRange(
 export async function getSleepSessionsWithStages(
   env: AppEnv,
   userId: string,
-  opts: { date?: string; limit?: number } = {},
+  opts: { date?: string; limit?: number; includeStages?: boolean } = {},
 ): Promise<SleepSession[]> {
   const db = getDb(env.DB);
   const conds = [eq(sleepSessions.userId, userId)];
@@ -188,37 +201,41 @@ export async function getSleepSessionsWithStages(
     .limit(opts.limit ?? 14)
     .all();
 
-  const out: SleepSession[] = [];
-  for (const r of rows) {
-    const stages = await db
+  const stagesBySession = new Map<string, Array<{ startTime: string; endTime: string; stage: string }>>();
+  if (opts.includeStages !== false && rows.length > 0) {
+    const ids = rows.map((r) => r.id);
+    const allStages = await db
       .select()
       .from(sleepStages)
-      .where(eq(sleepStages.sessionId, r.id))
+      .where(inArray(sleepStages.sessionId, ids))
       .all();
-    stages.sort((a, b) => a.startTime.localeCompare(b.startTime));
-    out.push({
-      id: r.id,
-      date: r.date,
-      startTime: r.startTime,
-      endTime: r.endTime,
-      utcOffsetSec: r.utcOffsetSec,
-      sleepType: r.sleepType,
-      minutesAsleep: r.minutesAsleep,
-      minutesAwake: r.minutesAwake,
-      minutesInBed: r.minutesInBed,
-      deepMinutes: r.deepMinutes,
-      remMinutes: r.remMinutes,
-      lightMinutes: r.lightMinutes,
-      awakeMinutes: r.awakeMinutes,
-      deviceName: r.deviceName,
-      stages: stages.map((st) => ({
-        startTime: st.startTime,
-        endTime: st.endTime,
-        stage: st.stage,
-      })),
-    });
+    for (const st of allStages) {
+      const list = stagesBySession.get(st.sessionId) ?? [];
+      list.push({ startTime: st.startTime, endTime: st.endTime, stage: st.stage });
+      stagesBySession.set(st.sessionId, list);
+    }
+    for (const list of stagesBySession.values()) {
+      list.sort((a, b) => a.startTime.localeCompare(b.startTime));
+    }
   }
-  return out;
+
+  return rows.map((r) => ({
+    id: r.id,
+    date: r.date,
+    startTime: r.startTime,
+    endTime: r.endTime,
+    utcOffsetSec: r.utcOffsetSec,
+    sleepType: r.sleepType,
+    minutesAsleep: r.minutesAsleep,
+    minutesAwake: r.minutesAwake,
+    minutesInBed: r.minutesInBed,
+    deepMinutes: r.deepMinutes,
+    remMinutes: r.remMinutes,
+    lightMinutes: r.lightMinutes,
+    awakeMinutes: r.awakeMinutes,
+    deviceName: r.deviceName,
+    stages: stagesBySession.get(r.id) ?? [],
+  }));
 }
 
 export async function getIntradayForDate(
@@ -232,17 +249,18 @@ export async function getIntradayForDate(
     .from(intradayBuckets)
     .where(and(eq(intradayBuckets.userId, userId), eq(intradayBuckets.date, date)))
     .all();
-  rows.sort((a, b) => a.minuteOfDay - b.minuteOfDay);
-  return rows.map((r) => ({
-    date: r.date,
-    bucketTime: r.bucketTime,
-    minuteOfDay: r.minuteOfDay,
-    hrAvg: r.hrAvg,
-    hrMin: r.hrMin,
-    hrMax: r.hrMax,
-    steps: r.steps,
-    activeKcal: r.activeKcal,
-  }));
+  return dedupeIntradayBuckets(
+    rows.map((r) => ({
+      date: r.date,
+      bucketTime: r.bucketTime,
+      minuteOfDay: r.minuteOfDay,
+      hrAvg: r.hrAvg,
+      hrMin: r.hrMin,
+      hrMax: r.hrMax,
+      steps: r.steps,
+      activeKcal: r.activeKcal,
+    })),
+  );
 }
 
 export async function getWorkoutsList(
@@ -347,22 +365,51 @@ export async function getDayDetail(
   };
 }
 
-export async function getOverview(env: AppEnv, userId: string): Promise<OverviewResponse | null> {
-  const user = await getUserProfile(env, userId);
-  if (!user) return null;
-  const [sources, recentDays, recentSleep, recentWorkouts, body] = await Promise.all([
-    getConnectedSources(env, userId),
-    getDailyMetricsRange(env, userId, { limit: 14 }),
-    getSleepSessionsWithStages(env, userId, { limit: 1 }),
-    getWorkoutsList(env, userId, { limit: 6 }),
-    getBodyMeasurements(env, userId),
-  ]);
+async function getLatestBodyByKind(
+  env: AppEnv,
+  userId: string,
+  kind: "weight" | "height",
+): Promise<BodyMeasurement | null> {
+  const db = getDb(env.DB);
+  const r = await db
+    .select()
+    .from(bodyMeasurements)
+    .where(and(eq(bodyMeasurements.userId, userId), eq(bodyMeasurements.kind, kind)))
+    .orderBy(desc(bodyMeasurements.measuredAt))
+    .limit(1)
+    .get();
+  if (!r) return null;
+  return {
+    id: r.id,
+    kind: r.kind,
+    measuredAt: r.measuredAt,
+    date: r.date,
+    value: r.value,
+    unit: r.unit,
+  };
+}
 
-  const counts = await env.DB.batch([
-    env.DB.prepare("SELECT COUNT(*) as c FROM daily_metrics WHERE user_id = ?").bind(userId),
-    env.DB.prepare("SELECT COUNT(*) as c FROM workouts WHERE user_id = ?").bind(userId),
-    env.DB.prepare("SELECT COUNT(*) as c FROM sleep_sessions WHERE user_id = ?").bind(userId),
-  ]);
+export async function getOverview(
+  env: AppEnv,
+  userId: string,
+  preloadedUser?: UserProfile,
+): Promise<OverviewResponse | null> {
+  const user = preloadedUser ?? (await getUserProfile(env, userId));
+  if (!user) return null;
+  const [sources, recentDays, recentSleep, recentWorkouts, weightKg, heightCm, counts] =
+    await Promise.all([
+      getConnectedSources(env, userId),
+      getDailyMetricsRange(env, userId, { limit: 14 }),
+      getSleepSessionsWithStages(env, userId, { limit: 1 }),
+      getWorkoutsList(env, userId, { limit: 6 }),
+      getLatestBodyByKind(env, userId, "weight"),
+      getLatestBodyByKind(env, userId, "height"),
+      env.DB.batch([
+        env.DB.prepare("SELECT COUNT(*) as c FROM daily_metrics WHERE user_id = ?").bind(userId),
+        env.DB.prepare("SELECT COUNT(*) as c FROM workouts WHERE user_id = ?").bind(userId),
+        env.DB.prepare("SELECT COUNT(*) as c FROM sleep_sessions WHERE user_id = ?").bind(userId),
+      ]),
+    ]);
 
   const getCount = (idx: number) =>
     Number(((counts[idx]?.results?.[0] as { c?: number } | undefined)?.c) ?? 0);
@@ -376,8 +423,8 @@ export async function getOverview(env: AppEnv, userId: string): Promise<Overview
     latestSleep: recentSleep[0] ?? null,
     recentWorkouts,
     latestBody: {
-      weightKg: body.find((b) => b.kind === "weight") ?? null,
-      heightCm: body.find((b) => b.kind === "height") ?? null,
+      weightKg,
+      heightCm,
     },
     totals: {
       daysTracked: getCount(0),
@@ -449,58 +496,78 @@ export async function getLeaderboard(
     return { days, fromDate, toDate, myVisible, totalMembers: activeUsers.length, entries: [] };
   }
 
-  const [metricAgg, workoutAgg, streakRows] = await env.DB.batch([
+  const queryFrom = streakFrom < fromDate ? streakFrom : fromDate;
+  const [metricRows, workoutAgg] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT
-         user_id,
-         COALESCE(SUM(COALESCE(steps, 0)), 0) AS steps_total,
-         AVG(CASE WHEN steps IS NOT NULL AND steps > 0 THEN steps END) AS steps_avg,
-         AVG(CASE WHEN sleep_minutes IS NOT NULL AND sleep_minutes > 0 THEN sleep_minutes END) AS sleep_avg,
-         COALESCE(SUM(COALESCE(fat_burn_min, 0) + COALESCE(cardio_min, 0) + COALESCE(peak_min, 0)), 0) AS active_min_total,
-         COUNT(CASE WHEN steps IS NOT NULL AND steps > 0 THEN 1 END) AS days_active
+      `SELECT user_id, date, steps, sleep_minutes, fat_burn_min, cardio_min, peak_min
        FROM daily_metrics
-       WHERE date >= ? AND date <= ?
-       GROUP BY user_id`,
-    ).bind(fromDate, toDate),
+       WHERE date >= ? AND date <= ?`,
+    ).bind(queryFrom, toDate),
     env.DB.prepare(
       `SELECT user_id, COUNT(*) AS workouts_count
        FROM workouts
        WHERE date >= ? AND date <= ?
        GROUP BY user_id`,
     ).bind(fromDate, toDate),
-    env.DB.prepare(
-      `SELECT user_id, date
-       FROM daily_metrics
-       WHERE date >= ? AND date <= ? AND steps IS NOT NULL AND steps > 0
-       ORDER BY date DESC`,
-    ).bind(streakFrom, toDate),
   ]);
+
+  const accum = new Map<
+    string,
+    { stepsTotal: number; stepsCount: number; sleepSum: number; sleepCount: number; activeMinTotal: number }
+  >();
+  const datesByUser = new Map<string, string[]>();
+
+  for (const r of (metricRows?.results ?? []) as Array<Record<string, unknown>>) {
+    const uid = String(r["user_id"]);
+    const d = String(r["date"]);
+    const steps = r["steps"] != null ? Number(r["steps"]) : null;
+    if (steps !== null && steps > 0) {
+      const list = datesByUser.get(uid) ?? [];
+      list.push(d);
+      datesByUser.set(uid, list);
+    }
+    if (d >= fromDate && d <= toDate) {
+      const a = accum.get(uid) ?? {
+        stepsTotal: 0,
+        stepsCount: 0,
+        sleepSum: 0,
+        sleepCount: 0,
+        activeMinTotal: 0,
+      };
+      if (steps !== null && steps > 0) {
+        a.stepsTotal += steps;
+        a.stepsCount += 1;
+      }
+      const sleepMin = r["sleep_minutes"] != null ? Number(r["sleep_minutes"]) : null;
+      if (sleepMin !== null && sleepMin > 0) {
+        a.sleepSum += sleepMin;
+        a.sleepCount += 1;
+      }
+      a.activeMinTotal +=
+        Number(r["fat_burn_min"] ?? 0) +
+        Number(r["cardio_min"] ?? 0) +
+        Number(r["peak_min"] ?? 0);
+      accum.set(uid, a);
+    }
+  }
 
   const metricsByUser = new Map<
     string,
     { stepsTotal: number; stepsAvg: number | null; sleepAvgMin: number | null; activeMinutesTotal: number; daysActive: number }
   >();
-  for (const r of (metricAgg?.results ?? []) as Array<Record<string, unknown>>) {
-    metricsByUser.set(String(r["user_id"]), {
-      stepsTotal: Math.round(Number(r["steps_total"] ?? 0)),
-      stepsAvg: r["steps_avg"] != null ? Math.round(Number(r["steps_avg"])) : null,
-      sleepAvgMin: r["sleep_avg"] != null ? Math.round(Number(r["sleep_avg"])) : null,
-      activeMinutesTotal: Math.round(Number(r["active_min_total"] ?? 0)),
-      daysActive: Number(r["days_active"] ?? 0),
+  for (const [uid, a] of accum) {
+    metricsByUser.set(uid, {
+      stepsTotal: Math.round(a.stepsTotal),
+      stepsAvg: a.stepsCount > 0 ? Math.round(a.stepsTotal / a.stepsCount) : null,
+      sleepAvgMin: a.sleepCount > 0 ? Math.round(a.sleepSum / a.sleepCount) : null,
+      activeMinutesTotal: Math.round(a.activeMinTotal),
+      daysActive: a.stepsCount,
     });
   }
 
   const workoutsByUser = new Map<string, number>();
   for (const r of (workoutAgg?.results ?? []) as Array<Record<string, unknown>>) {
     workoutsByUser.set(String(r["user_id"]), Number(r["workouts_count"] ?? 0));
-  }
-
-  const datesByUser = new Map<string, string[]>();
-  for (const r of (streakRows?.results ?? []) as Array<Record<string, unknown>>) {
-    const uid = String(r["user_id"]);
-    const list = datesByUser.get(uid) ?? [];
-    list.push(String(r["date"]));
-    datesByUser.set(uid, list);
   }
 
   const entries: LeaderboardEntry[] = participants.map((u) => {
